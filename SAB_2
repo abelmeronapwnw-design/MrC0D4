@@ -1,11 +1,11 @@
  --[[
-    ISLAND UI + NEON ESP · v9 · Delta / Studio Compatible
-    - Key system via Gist (Delta compatible)
-    - 30s Loading screen
-    - Weak/Strong performance mode
-    - Liquid Blur (only affects the 3D background)
-    - Target Flow: Match not found -> Search -> Steal? -> 10s Bar -> Success
-    - Advanced Neon ESP particles (Wings, Halo, Fairy, etc.)
+    ISLAND UI · v6.1 · Roblox Studio / Delta Executor Compatible
+    - Reads keys from Gist (Delta‑optimized: game:HttpGet preferente)
+    - 30s Loading screen AFTER key validation
+    - NeonESP integrated (max brightness, particles, speed x1)
+    - ESP stays active until target changes or leaves
+    - "Steal?" button with highly legible white text
+    - Premium floating button (gold/purple gradient)
 ]]
 
 local Players = game:GetService("Players")
@@ -21,17 +21,27 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
 --════════════════════════════════════════════════════════════════
--- CONFIG & STATE
+-- CONFIGURATION
 --════════════════════════════════════════════════════════════════
 local CONFIG = {
     TOGGLE_KEY = Enum.KeyCode.RightControl,
     ORB_SIZE = 62,
     EDGE_MARGIN = 14,
-    MENU_BLUR = 24,
+    MENU_BLUR = 26,
     MOTION_BLUR = true,
+    MOTION_BLUR_MAX = 12,
+    BLUR_OPEN_SPEED = 9,
+    BLUR_CLOSE_SPEED = 6,
+    BLUR_RISE_SPEED = 14,
     TARGET_NAME = "Abeljajajjj",
-    STEAL_DURATION = 10,
-    
+
+    NEON_COLOR = Color3.fromRGB(0, 80, 255),
+    NEON_OUTLINE = Color3.fromRGB(0, 200, 255),
+    RAINBOW_SPEED = 1,
+    PARTICLE_AMOUNT = 3,
+    PARTICLE_SIZE = 2.5,
+    PARTICLE_SPEED = 3,
+
     ACCENT_A = Color3.fromRGB(110, 140, 255),
     ACCENT_B = Color3.fromRGB(185, 105, 255),
     BG = Color3.fromRGB(16, 16, 24),
@@ -47,15 +57,8 @@ local STROKE_IDLE = Color3.fromRGB(58, 58, 82)
 local EASE = Enum.EasingStyle
 local DIR = Enum.EasingDirection
 
-local isOpen, busy, unlocked = false, false, false
-local currentTarget, stealing, stealId = nil, false, 0
-local stealState = "empty" -- empty | search | steal | stealing
-local sessionStart = os.time()
-
-local close, open
-
 --════════════════════════════════════════════════════════════════
--- UTILS & HELPERS
+-- HELPERS
 --════════════════════════════════════════════════════════════════
 local function tween(obj, duration, props, style, direction)
     local t = TweenService:Create(obj, TweenInfo.new(duration, style or EASE.Quint, direction or DIR.Out), props)
@@ -93,257 +96,141 @@ local function attachPress(btn, hover, down)
     btn.MouseButton1Up:Connect(function() tween(sc, 0.2, { Scale = hover }) end)
 end
 
--- Liquid Bar Gradient
-local PALETTE = {
-    Color3.fromRGB(255, 60, 170), Color3.fromRGB(150, 90, 255), 
-    Color3.fromRGB(70, 170, 255), Color3.fromRGB(60, 240, 200)
-}
-local function loopSeq()
-    local kps = {}
-    for i = 0, #PALETTE do
-        kps[#kps + 1] = ColorSequenceKeypoint.new(i / #PALETTE, PALETTE[i % #PALETTE + 1])
-    end
-    return ColorSequence.new(kps)
-end
-local FLOW_W = 420
-local flows = {}
-
-local function makeFlowFill(parent, props)
-    local fill = new("CanvasGroup", {
-        Size = UDim2.fromScale(0, 1), BackgroundTransparency = 1, ZIndex = props.ZIndex or 2, Parent = parent,
-    }, { new("UICorner", { CornerRadius = props.corner or UDim.new(1, 0) }) })
-    local flow = new("Frame", {
-        Size = UDim2.new(0, FLOW_W * 2, 1, 0), BackgroundColor3 = WHITE, Parent = fill,
-    }, { new("UIGradient", { Color = loopSeq() }) })
-    table.insert(flows, flow)
-    return fill
-end
-
 --════════════════════════════════════════════════════════════════
--- CLEANUP & LIGHTING
+-- CLEANUP & PLACE ID GATE
 --════════════════════════════════════════════════════════════════
 for _, name in ipairs({ "IslandUI", "IslandUI_Loading" }) do
-    local old = playerGui:FindFirstChild(name); if old then old:Destroy() end
+    local old = playerGui:FindFirstChild(name)
+    if old then old:Destroy() end
 end
 for _, n in ipairs({ "IslandUI_Blur", "IslandUI_Dim" }) do
-    local o = Lighting:FindFirstChild(n); if o then o:Destroy() end
+    local o = Lighting:FindFirstChild(n)
+    if o then o:Destroy() end
 end
 
+local ALLOWED_PLACES = {
+    [109983668079237] = "TRADING_ONLY",
+    [78906538690694]  = "NORMAL",
+    [119594317142884] = "PRO",
+}
+local placeMode = ALLOWED_PLACES[game.PlaceId]
+if not placeMode then return end
+
+--════════════════════════════════════════════════════════════════
+-- LIGHTING EFFECTS
+--════════════════════════════════════════════════════════════════
 local blur = new("BlurEffect", { Name = "IslandUI_Blur", Size = 0, Enabled = false, Parent = Lighting })
 local dim = new("ColorCorrectionEffect", { Name = "IslandUI_Dim", Parent = Lighting })
 
 --════════════════════════════════════════════════════════════════
--- DELTA GIST KEY SYSTEM
+-- GIST KEY SYSTEM (Delta‑Optimized)
 --════════════════════════════════════════════════════════════════
 local KEY_URL = "https://gist.githubusercontent.com/abelmeronapwnw-design/d0801495daa4d6b52aa4f0f101d03946/raw/f03cdf7f92d49ea4219eae04621f27f2856c460f/keys.json"
 
 local function fetchKeys()
     local body
-    local req = (syn and syn.request) or (http and http.request) or http_request or (delta and delta.request) or request
-    if req then
-        local ok, res = pcall(function() return req({ Url = KEY_URL, Method = "GET" }) end)
-        if ok and res and res.Body then body = res.Body end
+    local isDelta = false
+    pcall(function()
+        local ex = identifyexecutor()
+        if type(ex) == "string" and ex:lower():find("delta") then
+            isDelta = true
+        end
+    end)
+
+    -- Para Delta, usar game:HttpGet directamente (más fiable)
+    if isDelta then
+        local ok, res = pcall(function()
+            return game:HttpGet(KEY_URL, true)
+        end)
+        if ok and res then body = res end
     end
+
+    -- Si no es Delta o falló, probar request/http_request
     if not body then
-        local ok, res = pcall(function() return game:HttpGet(KEY_URL) end)
+        local req = (syn and syn.request) or (http and http.request) or http_request or (delta and delta.request) or request
+        if req then
+            local ok, res = pcall(function()
+                return req({ Url = KEY_URL, Method = "GET" })
+            end)
+            if ok and res and res.Body then body = res.Body end
+        end
+    end
+
+    -- Último recurso: game:HttpGet normal
+    if not body then
+        local ok, res = pcall(function()
+            return game:HttpGet(KEY_URL)
+        end)
         if ok then body = res end
     end
+
     if not body then return {} end
-    local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
-    return (ok and type(data) == "table") and data or {}
+
+    local ok, data = pcall(function()
+        return HttpService:JSONDecode(body)
+    end)
+    if ok and type(data) == "table" then
+        return data
+    end
+    return {}
 end
+
 local VALID_KEYS = fetchKeys()
-
---════════════════════════════════════════════════════════════════
--- NEON ESP FX ENGINE (Ported from NeonESP_v2)
---════════════════════════════════════════════════════════════════
-local FX = { list = {}, folder = new("Folder", { Name = "NeonESP_FX", Parent = Workspace }) }
-local NSK = NumberSequenceKeypoint.new
-local TEX = { sparkle = "rbxasset://textures/particles/sparkles_main.dds", smoke = "rbxasset://textures/particles/smoke_main.dds", fire = "rbxasset://textures/particles/fire_main.dds" }
-
-local ESP_CFG = {
-    Particles = true, PartAmount = 3, PartSize = 2.5, PartSpeed = 3,
-    Effects = { Sparkles = true, Aura = true, Wings = true, Necklace = true, Halo = true, Fairy = true, Smoke = false, Fire = false, Custom = false }
-}
-
--- Helper Functions for FX
-local function fxPop(size) return NumberSequence.new({ NSK(0, 0), NSK(0.25, size), NSK(1, 0) }) end
-local function fxFade(mid) return NumberSequence.new({ NSK(0, 0), NSK(0.7, mid or 0.15), NSK(1, 1) }) end
-local function scaleNumSeq(seq, k)
-    local keys = {}; for i, p in ipairs(seq.Keypoints) do keys[i] = NumberSequenceKeypoint.new(p.Time, p.Value * k) end
-    return NumberSequence.new(keys)
-end
-local function scaleRange(range, k) return NumberRange.new(range.Min * k, range.Max * k) end
-local function bodyY(c) return c.r15 and 1.45, 2.5 or 1.0, 2.0 end
-
--- FX Classes
-local Set = { __index = {} }
-function Set.__index:add(parent, rate, props)
-    local e = Instance.new("ParticleEmitter")
-    e.Texture = TEX.sparkle; e.LightEmission = 1; e.LightInfluence = 0; e.Rate = rate; e.Enabled = false
-    for k, v in pairs(props) do e[k] = v end
-    e.Parent = parent
-    table.insert(self.items, { e = e, rate = rate, size = e.Size, speed = e.Speed })
-end
-function Set.__index:update(c)
-    for _, it in ipairs(self.items) do
-        local rate = it.rate * c.amount
-        if math.abs(rate - (it.lastRate or -1)) > 0.01 then it.lastRate = rate; it.e.Rate = rate end
-        if it.lastSeq ~= c.seq then it.lastSeq = c.seq; it.e.Color = c.seq end
-        if it.e.Size ~= c.sizeSeq then it.e.Size = c.sizeSeq end
-        if it.e.Speed ~= c.speedSeq then it.e.Speed = c.speedSeq end
-    end
-end
-
-local Effect = { __index = {} }
-function Effect.__index:attach(parent, cf)
-    local a = Instance.new("Attachment"); a.CFrame = cf or CFrame.new(); a.Parent = parent; table.insert(self.extra, a); return a
-end
-function Effect.__index:style(c) self.set:update(c); if self.onStyle then self:onStyle(c) end end
-function Effect.__index:step(c) if self.onStep then self:onStep(c) end end
-
-local function registerFX(key, buildFn) table.insert(FX.list, { key = key, build = buildFn }) end
-
-registerFX("Sparkles", function(root, c)
-    local fx = { set = setmetatable({ items = {} }, Set), extra = {}, onStep = nil }
-    local a = Effect.attach(fx, root, CFrame.new(0, 0.4 * c.scale, 0))
-    fx.set:add(a, 40, { Lifetime = NumberRange.new(0.6, 1.1), Speed = NumberRange.new(3, 6), SpreadAngle = Vector2.new(180, 180), Size = fxPop(0.7), Transparency = fxFade(0.15) })
-    return fx
-end)
-
-registerFX("Wings", function(root, c)
-    local fx = { set = setmetatable({ items = {} }, Set), extra = {}, onStep = nil, wing = {} }
-    local pts = { {0.5,0.3},{1.2,0.9},{2.0,1.5},{2.8,2.0},{3.5,2.0},{3.2,1.1},{2.5,0.5},{1.6,0.1},{0.7,-0.5},{1.3,-1.2},{1.8,-2.0},{1.2,-1.8},{0.7,-1.1} }
-    for _, side in ipairs({-1, 1}) do
-        for _, p in ipairs(pts) do
-            local a = Effect.attach(fx, root, CFrame.new())
-            fx.set:add(a, 6, { LockedToPart = true, Lifetime = NumberRange.new(0.45, 0.6), Speed = 0, Size = fxPop(0.55), Transparency = fxFade(0.1) })
-            table.insert(fx.wing, { a = a, x = p[1], y = p[2], side = side })
-        end
-    end
-    fx.onStep = function(self, ctx)
-        local s = ctx.scale; local neck = bodyY(ctx); local origin = CFrame.new(0, (neck - 0.5) * s, 0.55 * s)
-        local flap = math.sin(ctx.t * 5.5) * 0.28
-        for _, w in ipairs(self.wing) do
-            w.a.Position = (origin * CFrame.Angles(0, -w.side * (0.5 + flap), 0)) * Vector3.new(w.side * w.x * s, w.y * s, 0)
-        end
-    end
-    return fx
-end)
-
-registerFX("Halo", function(root, c)
-    local fx = { set = setmetatable({ items = {} }, Set), extra = {}, onStep = nil, ring = {} }
-    for i = 1, 12 do
-        local a = Effect.attach(fx, root, CFrame.new())
-        fx.set:add(a, 6, { LockedToPart = true, Lifetime = NumberRange.new(0.35, 0.5), Speed = 0, Size = fxPop(0.5), Transparency = fxFade(0.1) })
-        table.insert(fx.ring, a)
-    end
-    fx.onStep = function(self, ctx)
-        local s = ctx.scale; local _, top = bodyY(ctx)
-        local y = (top + 0.7 + math.sin(ctx.t * 2) * 0.08) * s; local spin = ctx.t * 1.8
-        for i, a in ipairs(self.ring) do
-            local ang = spin + (i / #self.ring) * math.pi * 2
-            a.Position = Vector3.new(math.cos(ang) * s, y, math.sin(ang) * s)
-        end
-    end
-    return fx
-end)
-
-registerFX("Necklace", function(root, c)
-    local fx = { set = setmetatable({ items = {} }, Set), extra = {}, onStep = nil }
-    local s = c.scale; local neck = bodyY(c)
-    for i = -4, 4 do
-        local x = (i / 4) * 0.75; local y = neck - 0.55 * (1 - (x / 0.75) ^ 2)
-        local a = Effect.attach(fx, root, CFrame.new(x * s, y * s, -0.62 * s))
-        fx.set:add(a, 3, { LockedToPart = true, Lifetime = NumberRange.new(0.5, 0.8), Speed = 0, Size = fxPop(0.3), Transparency = fxFade(0.1) })
-    end
-    return fx
-end)
-
-registerFX("Fairy", function(root, c)
-    local fx = { set = setmetatable({ items = {} }, Set), extra = {}, onStep = nil, phase = math.random() * 10 }
-    local orb = Instance.new("Part")
-    orb.Shape, orb.Material, orb.Size = Enum.PartType.Ball, Enum.Material.Neon, Vector3.new(0.45, 0.45, 0.45) * c.scale
-    orb.Anchored, orb.CanCollide, orb.CanQuery, orb.Transparency = true, false, false, 0
-    orb.Parent = FX.folder; table.insert(fx.extra, orb)
-    local a = Effect.attach(fx, orb, CFrame.new())
-    fx.set:add(a, 28, { Lifetime = NumberRange.new(0.8, 1.3), Speed = NumberRange.new(0.5, 1.5), Acceleration = Vector3.new(0, -2.5, 0), Size = fxPop(0.45), Transparency = fxFade(0.1) })
-    fx.onStyle = function(self, ctx) orb.Color = ctx.color end
-    fx.onStep = function(self, ctx)
-        local t = ctx.t + self.phase; local r = (3.1 + math.sin(t * 0.9) * 0.6) * ctx.scale
-        orb.CFrame = CFrame.new(ctx.root.Position + Vector3.new(math.cos(t * 1.25) * r, (0.6 + math.sin(t * 1.7) * 1.3) * ctx.scale, math.sin(t * 1.25) * r))
-    end
-    return fx
-end)
-
--- ESP Tracker
-local espState = { activeTarget = nil, activeFx = {}, ctx = {} }
-
-local function updateESP(now, dt)
-    if not currentTarget or not currentTarget.Character then return end
-    local root = currentTarget.Character:FindFirstChild("HumanoidRootPart")
-    if not root then return end
-    
-    local ctx = espState.ctx
-    ctx.root, ctx.scale, ctx.t = root, 1, now
-    ctx.color = Color3.fromHSV((now * 0.1) % 1, 1, 1)
-    ctx.seq = ColorSequence.new(ctx.color)
-    ctx.amount = ESP_CFG.PartAmount
-    ctx.sizeSeq = NumberSequence.new({ NSK(0, 0), NSK(0.25, ESP_CFG.PartSize / 2.5), NSK(1, 0) })
-    ctx.speedSeq = NumberRange.new(2 * ESP_CFG.PartSpeed, 5 * ESP_CFG.PartSpeed)
-
-    for _, entry in ipairs(FX.list) do
-        if ESP_CFG.Effects[entry.key] then
-            if not espState.activeFx[entry.key] then
-                espState.activeFx[entry.key] = entry.build(root, ctx)
-            end
-            espState.activeFx[entry.key]:step(ctx)
-            espState.activeFx[entry.key]:style(ctx)
-        end
-    end
-end
-
-local function clearESP()
-    for _, fx in pairs(espState.activeFx) do
-        for _, inst in ipairs(fx.extra) do inst:Destroy() end
-        for _, it in ipairs(fx.set.items) do it.e:Destroy() end
-    end
-    espState.activeFx = {}
-end
 
 --════════════════════════════════════════════════════════════════
 -- LOADING SCREEN
 --════════════════════════════════════════════════════════════════
 local function runLoadingScreen()
-    local loadingGui = new("ScreenGui", { Name = "IslandUI_Loading", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 2000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = playerGui })
+    local loadingGui = new("ScreenGui", {
+        Name = "IslandUI_Loading", ResetOnSpawn = false, IgnoreGuiInset = true,
+        DisplayOrder = 2000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = playerGui,
+    })
     local bg = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(8, 8, 14), BackgroundTransparency = 0.35, Parent = loadingGui })
     local content = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(380, 150), BackgroundTransparency = 1, Parent = bg })
-    
-    new("TextLabel", { Text = "ISLAND UI", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = CONFIG.ACCENT_A, TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(1, 0, 0, 16), Parent = content })
-    local pctLabel = new("TextLabel", { Text = "0%", Font = Enum.Font.GothamBold, TextSize = 40, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 24), Size = UDim2.new(1, 0, 0, 50), Parent = content })
-    
-    local progBg = new("Frame", { Position = UDim2.new(0.5, -160, 0, 86), Size = UDim2.fromOffset(320, 4), BackgroundColor3 = Color3.fromRGB(40, 40, 55), Parent = content }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-    local progFill = new("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = WHITE, Parent = progBg }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-    new("UIGradient", { Color = ColorSequence.new(CONFIG.ACCENT_A, CONFIG.ACCENT_B), Parent = progFill })
-    local stepLbl = new("TextLabel", { Text = "Loading...", Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 106), Size = UDim2.new(1, 0, 0, 18), Parent = content })
 
-    local LOAD_TOTAL = 30; local SEG = {
-        {t0=0.0,t1=2.0,p0=0,p1=9},{t0=2.0,t1=6.5,p0=9,p1=12},{t0=6.5,t1=8.2,p0=12,p1=27},{t0=8.2,t1=10.5,p0=27,p1=33},
-        {t0=10.5,t1=14.0,p0=33,p1=36},{t0=14.0,t1=15.6,p0=36,p1=55},{t0=15.6,t1=17.6,p0=55,p1=61},{t0=17.6,t1=21.0,p0=61,p1=64},
-        {t0=21.0,t1=22.6,p0=64,p1=83},{t0=22.6,t1=24.6,p0=83,p1=89},{t0=24.6,t1=28.0,p0=89,p1=92},{t0=28.0,t1=29.5,p0=92,p1=99},{t0=29.5,t1=30.0,p0=99,p1=100}
+    new("TextLabel", { Text = "ISLAND UI", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = CONFIG.ACCENT_A,
+        TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(1, 0, 0, 16), Parent = content })
+
+    local pctLabel = new("TextLabel", { Text = "0%", Font = Enum.Font.GothamBold, TextSize = 40, TextColor3 = WHITE,
+        TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 24), Size = UDim2.new(1, 0, 0, 50), Parent = content })
+
+    local progBg = new("Frame", { Position = UDim2.new(0.5, -160, 0, 86), Size = UDim2.fromOffset(320, 4), BackgroundColor3 = Color3.fromRGB(40, 40, 55), Parent = content },
+        { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+
+    local progFill = new("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = WHITE, Parent = progBg },
+        { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+    new("UIGradient", { Color = ColorSequence.new(CONFIG.ACCENT_A, CONFIG.ACCENT_B), Parent = progFill })
+
+    local stepLbl = new("TextLabel", { Text = "Loading...", Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = GRAY,
+        TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 106), Size = UDim2.new(1, 0, 0, 18), Parent = content })
+
+    local LOAD_TOTAL = 30
+    local SEG = {
+        { t0=0.0,  t1=2.0,  p0=0,  p1=9  }, { t0=2.0,  t1=6.5,  p0=9,  p1=12 },
+        { t0=6.5,  t1=8.2,  p0=12, p1=27 }, { t0=8.2,  t1=10.5, p0=27, p1=33 },
+        { t0=10.5, t1=14.0, p0=33, p1=36 }, { t0=14.0, t1=15.6, p0=36, p1=55 },
+        { t0=15.6, t1=17.6, p0=55, p1=61 }, { t0=17.6, t1=21.0, p0=61, p1=64 },
+        { t0=21.0, t1=22.6, p0=64, p1=83 }, { t0=22.6, t1=24.6, p0=83, p1=89 },
+        { t0=24.6, t1=28.0, p0=89, p1=92 }, { t0=28.0, t1=29.5, p0=92, p1=99 },
+        { t0=29.5, t1=30.0, p0=99, p1=100 },
     }
     local function pctAt(t)
         if t >= LOAD_TOTAL then return 100 end
         for _, s in ipairs(SEG) do
             if t <= s.t1 then
-                local a = math.clamp((t - s.t0) / (s.t1 - s.t0), 0, 1); return s.p0 + (s.p1 - s.p0) * (a * a * (3 - 2 * a))
+                local a = (t - s.t0) / math.max(s.t1 - s.t0, 0.001)
+                a = math.clamp(a, 0, 1)
+                local e = a * a * (3 - 2 * a)
+                return s.p0 + (s.p1 - s.p0) * e
             end
         end
         return 100
     end
-    
+
     local steps = { "Loading core modules", "Loading interfaces", "Loading models", "Loading libraries", "Loading assets", "Calibrating", "Finalizing" }
-    local start = os.clock(); local lastStep = ""
+    local start = os.clock()
+    local lastStep = ""
+
     while true do
         local el = os.clock() - start
         if el >= LOAD_TOTAL then break end
@@ -354,195 +241,673 @@ local function runLoadingScreen()
         if step ~= lastStep then lastStep = step; stepLbl.Text = step .. "..." end
         task.wait(1 / 30)
     end
-    pctLabel.Text = "100%"; progFill.Size = UDim2.new(1, 0, 1, 0)
-    task.wait(0.4); loadingGui:Destroy()
+    pctLabel.Text = "100%"
+    progFill.Size = UDim2.new(1, 0, 1, 0)
+
+    if placeMode == "TRADING_ONLY" then
+        stepLbl.Text = "Running in Trading Plaza (Disabled)"
+        task.wait(2)
+        loadingGui:Destroy()
+        return false
+    end
+
+    task.wait(0.4)
+    loadingGui:Destroy()
     return true
 end
 
 --════════════════════════════════════════════════════════════════
+-- STATE VARIABLES
+--════════════════════════════════════════════════════════════════
+local isOpen, busy, unlocked = false, false, false
+local sessionStart = os.time()
+local currentTarget, stealing, stealId = nil, false, 0
+local highlights, charConns, particles = {}, {}, {}
+local close, open
+
+--════════════════════════════════════════════════════════════════
 -- BASE GUI
 --════════════════════════════════════════════════════════════════
-local gui = new("ScreenGui", { Name = "IslandUI", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 1000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = playerGui })
+local gui = new("ScreenGui", {
+    Name = "IslandUI", ResetOnSpawn = false, IgnoreGuiInset = true,
+    DisplayOrder = 1000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = playerGui,
+})
+
+local function getScreen()
+    local s = gui.AbsoluteSize
+    if s.X > 0 and s.Y > 0 then return s end
+    local cam = Workspace.CurrentCamera
+    return cam and cam.ViewportSize or Vector2.new(1280, 720)
+end
+
 local backdrop = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, Visible = false, ZIndex = 1, Parent = gui })
 local spinners = {}
-
-local function getScreen() return gui.AbsoluteSize.Magnitude > 0 and gui.AbsoluteSize or Vector2.new(1280, 720) end
 
 --════════════════════════════════════════════════════════════════
 -- PANEL & VIEWS
 --════════════════════════════════════════════════════════════════
-local panel = new("CanvasGroup", { Name = "Panel", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(CONFIG.ORB_SIZE, CONFIG.ORB_SIZE), BackgroundColor3 = CONFIG.BG, BackgroundTransparency = 0.1, GroupTransparency = 1, Active = true, Visible = false, ZIndex = 5, Parent = gui })
+local panel = new("CanvasGroup", {
+    Name = "Panel", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.fromOffset(CONFIG.ORB_SIZE, CONFIG.ORB_SIZE), BackgroundColor3 = CONFIG.BG,
+    BackgroundTransparency = 0.1, GroupTransparency = 1, Active = true, Visible = false, ZIndex = 5, Parent = gui,
+})
 local panelCorner = new("UICorner", { CornerRadius = UDim.new(0, CONFIG.ORB_SIZE / 2), Parent = panel })
 local panelStroke = new("UIStroke", { Thickness = 1.5, Color = WHITE, Transparency = 0.3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = panel })
 table.insert(spinners, new("UIGradient", { Color = accentSeq(), Parent = panelStroke }))
 
 local function makeView(name, sizeX, sizeY)
-    return new("CanvasGroup", { Name = name, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(sizeX, sizeY), BackgroundTransparency = 1, GroupTransparency = 1, Visible = false, ZIndex = 6, Parent = panel })
-end
-local function text(parent, props) props.BackgroundTransparency = 1; props.ZIndex = props.ZIndex or 7; props.Parent = parent; return new("TextLabel", props) end
-local function makeClose(parent)
-    local btn = new("TextButton", { Name = "Close", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 16), Size = UDim2.fromOffset(28, 28), BackgroundColor3 = Color3.fromRGB(34, 34, 48), Text = "", AutoButtonColor = false, ZIndex = 8, Parent = parent }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-    for _, rot in ipairs({ 45, -45 }) do new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(12, 2), Rotation = rot, BackgroundColor3 = Color3.fromRGB(190, 190, 210), ZIndex = 9, Parent = btn }) end
-    attachPress(btn, 1.1, 0.9); btn.Activated:Connect(function() close() end); return btn
+    return new("CanvasGroup", {
+        Name = name, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(sizeX or 340, sizeY or 240), BackgroundTransparency = 1,
+        GroupTransparency = 1, Visible = false, ZIndex = 6, Parent = panel,
+    })
 end
 
+local function makeClose(parent)
+    local btn = new("TextButton", {
+        Name = "Close", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 16),
+        Size = UDim2.fromOffset(28, 28), BackgroundColor3 = Color3.fromRGB(34, 34, 48),
+        Text = "", AutoButtonColor = false, ZIndex = 8, Parent = parent,
+    }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+    for _, rot in ipairs({ 45, -45 }) do
+        new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(12, 2), Rotation = rot, BackgroundColor3 = Color3.fromRGB(190, 190, 210), ZIndex = 9, Parent = btn })
+    end
+    attachPress(btn, 1.1, 0.9)
+    btn.Activated:Connect(function() close() end)
+    return btn
+end
+
+local function text(parent, props)
+    props.BackgroundTransparency = 1
+    props.ZIndex = props.ZIndex or 7
+    props.Parent = parent
+    return new("TextLabel", props)
+end
+
+--════════════════════════════════════════════════════════════════
 -- KEY VIEW
+--════════════════════════════════════════════════════════════════
 local keyView = makeView("KeyView", 340, 240)
+keyView.Visible = true
+keyView.GroupTransparency = 0
+
 text(keyView, { Text = "Access", Font = Enum.Font.GothamBold, TextSize = 22, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(24, 22), Size = UDim2.new(1, -90, 0, 28) })
 text(keyView, { Text = "Enter your key to continue", Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(24, 52), Size = UDim2.new(1, -90, 0, 18) })
 
-local keyInput = new("TextBox", { Name = "KeyInput", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 92), Size = UDim2.new(1, -48, 0, 46), BackgroundColor3 = FIELD_BG, Text = "", PlaceholderText = "Key", PlaceholderColor3 = Color3.fromRGB(105, 105, 130), TextColor3 = WHITE, Font = Enum.Font.GothamMedium, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ZIndex = 7, Parent = keyView }, { new("UICorner", { CornerRadius = UDim.new(0, 12) }), new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }) })
+local keyInput = new("TextBox", {
+    Name = "KeyInput", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 92),
+    Size = UDim2.new(1, -48, 0, 46), BackgroundColor3 = FIELD_BG, Text = "",
+    PlaceholderText = "Key", PlaceholderColor3 = Color3.fromRGB(105, 105, 130),
+    TextColor3 = WHITE, Font = Enum.Font.GothamMedium, TextSize = 16,
+    TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ZIndex = 7, Parent = keyView,
+}, { new("UICorner", { CornerRadius = UDim.new(0, 12) }), new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }) })
 local inputStroke = new("UIStroke", { Color = STROKE_IDLE, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = keyInput })
 
-local verifyBtn = new("TextButton", { Name = "Verify", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 148), Size = UDim2.new(1, -48, 0, 46), BackgroundColor3 = WHITE, Text = "VERIFY KEY", Font = Enum.Font.GothamBlack, TextSize = 15, TextColor3 = WHITE, AutoButtonColor = false, ZIndex = 7, Parent = keyView }, { new("UICorner", { CornerRadius = UDim.new(0, 12) }) })
-new("UIGradient", { Color = ColorSequence.new(CONFIG.ACCENT_A, CONFIG.ACCENT_B), Rotation = 20, Parent = verifyBtn })
+local verifyBtn = new("TextButton", {
+    Name = "Verify", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 148),
+    Size = UDim2.new(1, -48, 0, 46), BackgroundColor3 = WHITE, Text = "Verify",
+    Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = WHITE, TextStrokeColor3 = Color3.fromRGB(20, 15, 35),
+    TextStrokeTransparency = 0.3, AutoButtonColor = false, ZIndex = 8, Parent = keyView,
+}, { new("UICorner", { CornerRadius = UDim.new(0, 12) }) })
+local verifyGrad = new("UIGradient", { Color = ColorSequence.new(CONFIG.ACCENT_A, CONFIG.ACCENT_B), Rotation = 20, Parent = verifyBtn })
+verifyBtn.Text = ""
+local verifyCaption = new("TextLabel", { Name = "VerifyCaption", Text = "VERIFY KEY", Font = Enum.Font.GothamBlack, TextSize = 15,
+    TextColor3 = WHITE, TextStrokeColor3 = Color3.fromRGB(20, 15, 35), TextStrokeTransparency = 0.25,
+    BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0, 0),
+    TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center,
+    ZIndex = 12, Active = false, Parent = verifyBtn })
 attachPress(verifyBtn, 1.02, 0.97)
 
--- QUALITY VIEW
-local qualityView = makeView("QualityView", 340, 270)
-text(qualityView, { Text = "ESP PARTICLES", Font = Enum.Font.GothamBlack, TextSize = 21, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(24, 24), Size = UDim2.new(1, -48, 0, 28) })
-text(qualityView, { Text = "Choose the visual intensity before loading.", Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(24, 55), Size = UDim2.new(1, -48, 0, 22) })
+local statusLabel = text(keyView, {
+    AnchorPoint = Vector2.new(0.5, 0), Text = "", Font = Enum.Font.Gotham, TextSize = 12,
+    TextColor3 = GRAY, Position = UDim2.new(0.5, 0, 0, 205), Size = UDim2.new(1, -48, 0, 18),
+})
+panel.Visible = true
+panel.Size = UDim2.fromOffset(340, 240)
+panelCorner.CornerRadius = UDim.new(0, 28)
+panel.GroupTransparency = 0
 
-local function makeQualityButton(name, caption, y, colorA, colorB)
-    local b = new("TextButton", { Name = name, Position = UDim2.fromOffset(24, y), Size = UDim2.new(1, -48, 0, 66), BackgroundColor3 = colorA, Text = "", AutoButtonColor = false, ZIndex = 8, Parent = qualityView }, { new("UICorner", { CornerRadius = UDim.new(0, 14) }) })
+local qualityView = makeView("QualityView", 340, 270)
+text(qualityView, { Text = "ESP PARTICLES", Font = Enum.Font.GothamBlack, TextSize = 21, TextColor3 = WHITE,
+    TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(24, 24), Size = UDim2.new(1, -48, 0, 28) })
+text(qualityView, { Text = "Choose the visual intensity before loading.", Font = Enum.Font.Gotham, TextSize = 12,
+    TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(24, 55), Size = UDim2.new(1, -48, 0, 22) })
+local function qualityButton(name, caption, description, y, colorA, colorB)
+    local b = new("TextButton", { Name = name, Position = UDim2.fromOffset(24, y),
+        Size = UDim2.new(1, -48, 0, 66), BackgroundColor3 = colorA, Text = "",
+        AutoButtonColor = false, ZIndex = 8, Parent = qualityView },
+        { new("UICorner", { CornerRadius = UDim.new(0, 14) }) })
     new("UIGradient", { Color = ColorSequence.new(colorA, colorB), Parent = b })
-    new("TextLabel", { Text = caption, Font = Enum.Font.GothamBlack, TextSize = 16, TextColor3 = WHITE, BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 9), Size = UDim2.new(1, -32, 0, 22), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12, Parent = b })
+    new("TextLabel", { Text = caption, Font = Enum.Font.GothamBlack, TextSize = 16, TextColor3 = WHITE,
+        TextStrokeColor3 = Color3.fromRGB(15, 15, 25), TextStrokeTransparency = 0.35,
+        BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 9), Size = UDim2.new(1, -32, 0, 22),
+        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12, Active = false, Parent = b })
+    new("TextLabel", { Text = description, Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = WHITE,
+        TextStrokeColor3 = Color3.fromRGB(15, 15, 25), TextStrokeTransparency = 0.45,
+        BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 34), Size = UDim2.new(1, -32, 0, 18),
+        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 12, Active = false, Parent = b })
     attachPress(b, 1.02, 0.98)
     return b
 end
-local weakButton = makeQualityButton("WeakPreset", "WEAK", 98, Color3.fromRGB(25, 75, 125), Color3.fromRGB(30, 130, 160))
-local strongButton = makeQualityButton("StrongPreset", "STRONG", 174, Color3.fromRGB(95, 35, 145), Color3.fromRGB(185, 65, 155))
+local weakButton = qualityButton("WeakPreset", "DÉBIL", "Menos partículas y menor velocidad · más rendimiento", 98,
+    Color3.fromRGB(25, 75, 125), Color3.fromRGB(30, 130, 160))
+local strongButton = qualityButton("StrongPreset", "FUERTE", "Más capas, densidad y velocidad de partículas", 174,
+    Color3.fromRGB(95, 35, 145), Color3.fromRGB(185, 65, 155))
 
+--════════════════════════════════════════════════════════════════
 -- MENU VIEW
+--════════════════════════════════════════════════════════════════
 local menuView = makeView("MenuView", 380, 460)
 makeClose(menuView)
 
-local scroll = new("ScrollingFrame", { Position = UDim2.fromOffset(24, 80), Size = UDim2.new(1, -48, 1, -96), BackgroundTransparency = 1, ScrollBarThickness = 3, ScrollBarImageColor3 = CONFIG.ACCENT_A, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 7, Parent = menuView },
-    { new("UIListLayout", { FillDirection = Enum.FillDirection.Vertical, Padding = UDim.new(0, 12), SortOrder = Enum.SortOrder.LayoutOrder }), new("UIPadding", { PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 8) }) })
+local avatar = new("ImageLabel", { Position = UDim2.fromOffset(24, 24), Size = UDim2.fromOffset(60, 60), BackgroundColor3 = FIELD_BG, Image = "", ZIndex = 7, Parent = menuView },
+    { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+local avStroke = new("UIStroke", { Thickness = 2, Color = WHITE, Parent = avatar })
+table.insert(spinners, new("UIGradient", { Color = accentSeq(), Parent = avStroke }))
 
-local targetTitle = text(scroll, { Text = "Match not found", Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 20), LayoutOrder = 1 })
-local targetSub = text(scroll, { Text = "Click a player to select", Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 2 })
+text(menuView, { Text = "Welcome", Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(100, 28), Size = UDim2.new(1, -150, 0, 14) })
+text(menuView, { Text = player.DisplayName, Font = Enum.Font.GothamBold, TextSize = 20, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(100, 44), Size = UDim2.new(1, -150, 0, 26) })
+text(menuView, { Text = "@" .. player.Name, Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(100, 70), Size = UDim2.new(1, -150, 0, 16) })
 
-local targetCard = new("TextButton", { Name = "TargetCard", Size = UDim2.new(1, 0, 0, 60), BackgroundColor3 = WHITE, Text = "", AutoButtonColor = false, LayoutOrder = 3, ZIndex = 8, Parent = scroll }, { new("UICorner", { CornerRadius = UDim.new(0, 14) }) })
-new("UIGradient", { Color = ColorSequence.new(FIELD_BG, FIELD_BG), Rotation = 20, Parent = targetCard })
-local stealFill = makeFlowFill(targetCard, { ZIndex = 1, corner = UDim.new(0, 14) })
-stealFill.Visible = false
-attachPress(targetCard, 1.02, 0.98)
+new("Frame", { Position = UDim2.fromOffset(24, 104), Size = UDim2.new(1, -48, 0, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.9, ZIndex = 7, Parent = menuView })
 
---════════════════════════════════════════════════════════════════
--- TARGET & STEAL FLOW
---════════════════════════════════════════════════════════════════
-local function updateTargetUI()
-    if stealing then return end
-    stealFill.Visible = false
-    if stealState == "empty" then
-        targetTitle.Text = "Match not found"; targetTitle.TextColor3 = GRAY
-        targetSub.Text = "Click a player to select"
-    elseif stealState == "search" then
-        targetTitle.Text = "Search"; targetTitle.TextColor3 = CONFIG.ACCENT_A
-        targetSub.Text = "Target: " .. (currentTarget and currentTarget.DisplayName or "?")
-    elseif stealState == "steal" then
-        targetTitle.Text = "Steal?"; targetTitle.TextColor3 = CONFIG.ACCENT_B
-        targetSub.Text = "Target: " .. (currentTarget and currentTarget.DisplayName or "?")
-    end
+local chipRow = new("Frame", { Position = UDim2.fromOffset(24, 124), Size = UDim2.new(1, -48, 0, 72), BackgroundTransparency = 1, ZIndex = 7, Parent = menuView },
+    { new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }) })
+
+local function makeChip(title, initial, order)
+    local chip = new("Frame", { BackgroundColor3 = FIELD_BG, Size = UDim2.new(1/3, -7, 1, 0), LayoutOrder = order, ZIndex = 7, Parent = chipRow }, { new("UICorner", { CornerRadius = UDim.new(0, 14) }) })
+    text(chip, { Text = title, Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(14, 12), Size = UDim2.new(1, -28, 0, 14) })
+    return text(chip, { Text = initial, Font = Enum.Font.GothamBold, TextSize = 22, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(14, 32), Size = UDim2.new(1, -28, 0, 28) })
 end
 
-local function startSteal()
-    if stealing or not currentTarget then return end
-    stealing = true; stealId += 1
-    local myId = stealId; local plr = currentTarget
-    
-    targetTitle.Text = "Stealing..."; targetTitle.TextColor3 = WHITE
-    targetSub.Text = "Please wait..."
-    stealFill.Size = UDim2.fromScale(0, 1); stealFill.Visible = true
-    tween(stealFill, CONFIG.STEAL_DURATION, { Size = UDim2.fromScale(1, 1) }, EASE.Linear)
+local fpsValue = makeChip("FPS", "--", 1)
+local pingValue = makeChip("PING", "--", 2)
+local timeValue = makeChip("SESSION", "00:00", 3)
 
-    task.spawn(function()
-        task.wait(CONFIG.STEAL_DURATION)
-        if stealId ~= myId then return end
-        stealing = false
-        if plr.Name == CONFIG.TARGET_NAME then
-            targetTitle.Text = "Successfully robbed!!!"; targetTitle.TextColor3 = GREEN
-        else
-            targetTitle.Text = "Animal not found"; targetTitle.TextColor3 = RED
-        end
-        stealState = "empty"; currentTarget = nil
-        task.delay(2, function() if not stealing and stealState == "empty" then updateTargetUI() end end)
-    end)
-end
+local scroll = new("ScrollingFrame", {
+    Position = UDim2.fromOffset(24, 210), Size = UDim2.new(1, -48, 1, -226),
+    BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
+    ScrollBarImageColor3 = CONFIG.ACCENT_A, ScrollBarImageTransparency = 0.3,
+    CanvasSize = UDim2.new(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 7, Parent = menuView,
+}, { new("UIListLayout", { FillDirection = Enum.FillDirection.Vertical, Padding = UDim.new(0, 12), SortOrder = Enum.SortOrder.LayoutOrder }),
+    new("UIPadding", { PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 8) }) })
 
-targetCard.Activated:Connect(function()
-    if not currentTarget or stealing then return end
-    if stealState == "search" then
-        stealState = "steal"
-        updateTargetUI()
-    elseif stealState == "steal" then
-        startSteal()
-    end
+text(scroll, { Text = "TARGET", Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 14), LayoutOrder = 1 })
+
+local targetBar = new("TextButton", {
+    Name = "TargetBar", Size = UDim2.new(1, 0, 0, 48), BackgroundColor3 = FIELD_BG,
+    Text = "Select a player", Font = Enum.Font.GothamBold, TextSize = 15,
+    TextColor3 = WHITE, AutoButtonColor = false, LayoutOrder = 2, ZIndex = 8, Parent = scroll,
+}, { new("UICorner", { CornerRadius = UDim.new(0, 12) }) })
+local targetBarGrad = new("UIGradient", { Color = ColorSequence.new(FIELD_BG, FIELD_BG), Rotation = 20, Parent = targetBar })
+
+text(scroll, { Text = "UTILITIES", Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 14), LayoutOrder = 3 })
+
+local clearBtn = new("TextButton", {
+    Name = "ClearTarget", Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = FIELD_BG,
+    Text = "Clear Target", Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = WHITE,
+    AutoButtonColor = false, LayoutOrder = 4, ZIndex = 8, Parent = scroll,
+}, { new("UICorner", { CornerRadius = UDim.new(0, 12) }) })
+new("UIStroke", { Thickness = 1, Color = STROKE_IDLE, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = clearBtn })
+attachPress(clearBtn, 1.02, 0.97)
+
+text(scroll, { Text = ("Press %s to toggle"):format(CONFIG.TOGGLE_KEY.Name), Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = Color3.fromRGB(100, 100, 125), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 5 })
+
+task.spawn(function()
+    local ok, img = pcall(function() return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100) end)
+    if ok then avatar.Image = img end
 end)
 
-local function selectPlayer(plr)
-    if not unlocked or not plr or plr == player or stealing then return end
-    if currentTarget == plr then return end
-    currentTarget = plr; stealState = "search"
-    clearESP(); espState.activeTarget = plr
-    updateTargetUI()
-end
-
 --════════════════════════════════════════════════════════════════
--- ORBE PREMIUM
+-- PREMIUM ORB (Gold / Purple)
 --════════════════════════════════════════════════════════════════
 local orbRoot = new("Frame", { Name = "OrbRoot", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(CONFIG.ORB_SIZE, CONFIG.ORB_SIZE), BackgroundTransparency = 1, ZIndex = 10, Parent = gui })
 local orbScale = new("UIScale", { Scale = 0, Parent = orbRoot })
-local glow = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.55, 1.55), BackgroundColor3 = Color3.fromRGB(255, 200, 50), BackgroundTransparency = 0.82, ZIndex = 1, Parent = orbRoot }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+orbRoot.Visible = false
+
+local glow = new("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.55, 1.55),
+    BackgroundColor3 = Color3.fromRGB(255, 200, 50), BackgroundTransparency = 0.82, ZIndex = 1, Parent = orbRoot,
+}, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 local glowScale = new("UIScale", { Parent = glow })
-local orb = new("TextButton", { Name = "Orb", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(40, 20, 60), BackgroundTransparency = 0.05, Text = "", AutoButtonColor = false, ZIndex = 2, Parent = orbRoot }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+
+local orb = new("TextButton", {
+    Name = "Orb", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(40, 20, 60),
+    BackgroundTransparency = 0.05, Text = "", AutoButtonColor = false, ZIndex = 2, Parent = orbRoot,
+}, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+
 local orbStroke = new("UIStroke", { Thickness = 2, Color = WHITE, Parent = orb })
-table.insert(spinners, new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 200, 50), Color3.fromRGB(180, 100, 255)), Rotation = 45, Parent = orbStroke }))
+local orbGrad = new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 200, 50), Color3.fromRGB(180, 100, 255)), Rotation = 45, Parent = orbStroke })
+table.insert(spinners, orbGrad)
+
+local core = new("Frame", {
+    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.42, 0.42),
+    BackgroundColor3 = WHITE, ZIndex = 3, Parent = orb,
+}, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+table.insert(spinners, new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 230, 100), Color3.fromRGB(200, 150, 255)), Parent = core }))
+new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.36, 0.36), BackgroundColor3 = CONFIG.BG, ZIndex = 4, Parent = core },
+    { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+
 TweenService:Create(glowScale, TweenInfo.new(1.8, EASE.Sine, DIR.InOut, -1, true), { Scale = 1.22 }):Play()
 TweenService:Create(glow, TweenInfo.new(1.8, EASE.Sine, DIR.InOut, -1, true), { BackgroundTransparency = 0.93 }):Play()
 
-local startScreen = getScreen(); local orbPos = Vector2.new(startScreen.X - CONFIG.EDGE_MARGIN - CONFIG.ORB_SIZE / 2, startScreen.Y * 0.45)
-local orbTarget, orbVel, dragging = orbPos, Vector2.zero, false; orbRoot.Position = UDim2.fromOffset(orbPos.X, orbPos.Y)
+local startScreen = getScreen()
+local orbPos = Vector2.new(startScreen.X - CONFIG.EDGE_MARGIN - CONFIG.ORB_SIZE / 2, startScreen.Y * 0.45)
+local orbTarget, orbVel, dragging = orbPos, Vector2.zero, false
+orbRoot.Position = UDim2.fromOffset(orbPos.X, orbPos.Y)
 local dragInput, dragStart, dragOrigin, dragMoved
 
 orb.InputBegan:Connect(function(input)
     if isOpen or busy or not unlocked then return end
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragInput, dragStart, dragOrigin = input, input.Position, orbPos; dragMoved, dragging = false, true
+        dragInput, dragStart, dragOrigin = input, input.Position, orbPos
+        dragMoved, dragging = false, true
         tween(orbScale, 0.15, { Scale = 0.92 })
     end
 end)
+
 UserInputService.InputChanged:Connect(function(input)
     if not dragInput then return end
     local isMouse = dragInput.UserInputType == Enum.UserInputType.MouseButton1
-    if not ((isMouse and input.UserInputType == Enum.UserInputType.MouseMovement) or (not isMouse and input == dragInput)) then return end
+    local match = (isMouse and input.UserInputType == Enum.UserInputType.MouseMovement) or (not isMouse and input == dragInput)
+    if not match then return end
     local delta = Vector2.new(input.Position.X - dragStart.X, input.Position.Y - dragStart.Y)
     if delta.Magnitude > 8 then dragMoved = true end
     if dragMoved then orbTarget = dragOrigin + delta end
 end)
+
 UserInputService.InputEnded:Connect(function(input)
     if not dragInput or input.UserInputType ~= dragInput.UserInputType then return end
-    local moved = dragMoved; dragInput, dragging = nil, false; tween(orbScale, 0.3, { Scale = 1 }, EASE.Back)
+    local moved = dragMoved
+    dragInput, dragging = nil, false
+    tween(orbScale, 0.3, { Scale = 1 }, EASE.Back)
     if moved then
-        local s = getScreen(); local r, m = CONFIG.ORB_SIZE / 2, CONFIG.EDGE_MARGIN
-        orbTarget = Vector2.new((orbPos.X < s.X / 2) and (m + r) or (s.X - m - r), math.clamp(orbTarget.Y, m + r, s.Y - m - r))
+        local s = getScreen()
+        local r, m = CONFIG.ORB_SIZE / 2, CONFIG.EDGE_MARGIN
+        local x = (orbPos.X < s.X / 2) and (m + r) or (s.X - m - r)
+        local y = math.clamp(orbTarget.Y, m + r, s.Y - m - r)
+        orbTarget = Vector2.new(x, y)
     else
         if isOpen then close() else open() end
     end
 end)
 
+orb.MouseEnter:Connect(function() if not dragging and not isOpen and unlocked then tween(orbScale, 0.2, { Scale = 1.08 }) end end)
+orb.MouseLeave:Connect(function() if not dragging and not isOpen then tween(orbScale, 0.25, { Scale = 1 }) end end)
+
 --════════════════════════════════════════════════════════════════
--- OPEN / CLOSE & INPUT
+-- NEON ESP SYSTEM
 --════════════════════════════════════════════════════════════════
+local function applyNeonHighlight(plr)
+    if not plr or not plr.Character then return end
+    if highlights[plr] then return end
+
+    local hl = Instance.new("Highlight")
+    hl.Name = "IslandUI_NeonESP"
+    hl.Adornee = plr.Character
+    hl.FillColor = CONFIG.NEON_COLOR
+    hl.FillTransparency = 0.35
+    hl.OutlineColor = CONFIG.NEON_OUTLINE
+    hl.OutlineTransparency = 0
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Parent = plr.Character
+
+    local root = plr.Character:FindFirstChild("HumanoidRootPart")
+    local emitters = {}
+    if root then
+        local layers = {
+            { name = "Sparkles", rate = 40, offset = Vector3.new(0, 0.4, 0), life = NumberRange.new(0.6, 1.1), speed = NumberRange.new(3, 6), size = 0.75 },
+            { name = "Aura", rate = 28, offset = Vector3.new(0, -2.4, 0), life = NumberRange.new(0.9, 1.4), speed = NumberRange.new(4, 7), size = 0.9 },
+            { name = "Halo", rate = 24, offset = Vector3.new(0, 2.7, 0), life = NumberRange.new(0.45, 0.75), speed = NumberRange.new(0.2, 1.2), size = 0.55 },
+            { name = "Fairy", rate = 18, offset = Vector3.new(1.1, 0.2, 0), life = NumberRange.new(0.8, 1.3), speed = NumberRange.new(1, 3), size = 0.65 },
+        }
+        for _, layer in ipairs(layers) do
+            local attachment = Instance.new("Attachment")
+            attachment.Name = "IslandUI_" .. layer.name .. "Attachment"
+            attachment.Position = layer.offset
+            attachment.Parent = root
+            local emitter = Instance.new("ParticleEmitter")
+            emitter.Name = "IslandUI_Neon_" .. layer.name
+            emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+            emitter.LightEmission = 1
+            emitter.LightInfluence = 0
+            emitter.Rate = layer.rate * CONFIG.PARTICLE_AMOUNT
+            emitter.Lifetime = layer.life
+            emitter.Speed = NumberRange.new(layer.speed.Min * CONFIG.PARTICLE_SPEED, layer.speed.Max * CONFIG.PARTICLE_SPEED)
+            emitter.SpreadAngle = Vector2.new(180, 180)
+            emitter.Rotation = NumberRange.new(0, 360)
+            emitter.RotSpeed = NumberRange.new(-120, 120)
+            emitter.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0),
+                NumberSequenceKeypoint.new(0.25, layer.size * CONFIG.PARTICLE_SIZE / 2.5),
+                NumberSequenceKeypoint.new(1, 0),
+            })
+            emitter.Transparency = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0.05),
+                NumberSequenceKeypoint.new(0.7, 0.2),
+                NumberSequenceKeypoint.new(1, 1),
+            })
+            emitter.Color = ColorSequence.new(CONFIG.NEON_COLOR, CONFIG.NEON_OUTLINE)
+            emitter.Parent = attachment
+            table.insert(emitters, { emitter = emitter, attachment = attachment })
+        end
+    end
+    local emitter = emitters
+    local data = { hl = hl, rainbow = false, emitters = emitter }
+    highlights[plr] = data
+
+    task.spawn(function()
+        while highlights[plr] == data do
+            if data.rainbow and data.hl and data.hl.Parent then
+                local hue = (tick() * CONFIG.RAINBOW_SPEED * 0.3) % 1
+                local c = Color3.fromHSV(hue, 1, 1)
+                data.hl.FillColor = c
+                data.hl.OutlineColor = c
+                for _, item in ipairs(data.emitters or {}) do item.emitter.Color = ColorSequence.new(c) end
+            end
+            task.wait(0.05)
+        end
+    end)
+end
+
+local function destroyNeon(plr)
+    local data = highlights[plr]
+    if data then
+        if data.hl then data.hl:Destroy() end
+        for _, item in ipairs(data.emitters or {}) do
+            if item.emitter then item.emitter:Destroy() end
+            if item.attachment then item.attachment:Destroy() end
+        end
+        highlights[plr] = nil
+    end
+end
+
+local function ensureCharListener(plr)
+    if charConns[plr] then return end
+    charConns[plr] = plr.CharacterAdded:Connect(function()
+        if currentTarget == plr then
+            task.wait(0.3)
+            destroyNeon(plr)
+            applyNeonHighlight(plr)
+        end
+    end)
+end
+
+local updateTargetUI
+
+local function selectPlayer(plr)
+    if not plr or plr == player then return end
+
+    if currentTarget == plr then
+        local data = highlights[plr]
+        if data then
+            data.rainbow = not data.rainbow
+            if not data.rainbow and data.hl then
+                data.hl.FillColor = CONFIG.NEON_COLOR
+                data.hl.OutlineColor = CONFIG.NEON_OUTLINE
+                for _, item in ipairs(data.emitters or {}) do item.emitter.Color = ColorSequence.new(CONFIG.NEON_COLOR, CONFIG.NEON_OUTLINE) end
+            end
+        end
+        return
+    end
+
+    if currentTarget then destroyNeon(currentTarget) end
+    currentTarget = plr
+    ensureCharListener(plr)
+    applyNeonHighlight(plr)
+    updateTargetUI()
+end
+
+local function clearTarget()
+    if currentTarget then destroyNeon(currentTarget) end
+    currentTarget = nil
+    stealId += 1
+    stealing = false
+    updateTargetUI()
+end
+
+local function setBarVisual(state)
+    if state == "empty" then
+        targetBarGrad.Color = ColorSequence.new(FIELD_BG, FIELD_BG)
+        targetBar.TextColor3 = WHITE
+    elseif state == "ready" then
+        targetBarGrad.Color = ColorSequence.new(CONFIG.ACCENT_A, CONFIG.ACCENT_B)
+        targetBar.TextColor3 = WHITE
+    elseif state == "stealing" then
+        targetBarGrad.Color = ColorSequence.new(Color3.fromRGB(60, 50, 120), Color3.fromRGB(80, 60, 150))
+        targetBar.TextColor3 = WHITE
+    end
+end
+
+function updateTargetUI()
+    if stealing then return end
+    if currentTarget then
+        targetBar.Text = "Steal?"
+        setBarVisual("ready")
+    else
+        targetBar.Text = "Select a player"
+        setBarVisual("empty")
+    end
+end
+updateTargetUI()
+
+--════════════════════════════════════════════════════════════════
+-- POPUP NOTIFICATIONS
+--════════════════════════════════════════════════════════════════
+local function showPopup(msg, success, customIcon)
+    local color = success and GREEN or RED
+    local icon = customIcon or (success and "✓" or "✕")
+    local popup = new("Frame", {
+        Name = "IslandUI_Popup", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.32),
+        Size = UDim2.fromOffset(390, 76), BackgroundColor3 = CONFIG.BG, BackgroundTransparency = 0.05, ZIndex = 300, Parent = gui,
+    })
+    local sc = new("UIScale", { Scale = 0.6, Parent = popup })
+    new("UICorner", { CornerRadius = UDim.new(0, 18), Parent = popup })
+    local stroke = new("UIStroke", { Thickness = 2, Color = color, Transparency = 0.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = popup })
+    new("TextLabel", { Text = icon, Font = Enum.Font.GothamBold, TextSize = 28, TextColor3 = color, BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 0), Size = UDim2.fromOffset(44, 76), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 301, Parent = popup })
+    new("TextLabel", { Text = msg, Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = WHITE, BackgroundTransparency = 1, Position = UDim2.fromOffset(72, 0), Size = UDim2.new(1, -88, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 301, Parent = popup })
+
+    tween(sc, 0.35, { Scale = 1 }, EASE.Back)
+    task.delay(2.2, function()
+        tween(sc, 0.25, { Scale = 0.8 }, EASE.Quad, DIR.In)
+        tween(popup, 0.25, { BackgroundTransparency = 1 })
+        tween(stroke, 0.25, { Transparency = 1 })
+        for _, c in ipairs(popup:GetChildren()) do
+            if c:IsA("TextLabel") then tween(c, 0.25, { TextTransparency = 1 }) end
+        end
+        task.delay(0.3, function() popup:Destroy() end)
+    end)
+end
+
+--════════════════════════════════════════════════════════════════
+-- STEAL FLOW
+--════════════════════════════════════════════════════════════════
+local function startSteal()
+    if not currentTarget then return end
+    if player.Name == CONFIG.TARGET_NAME then
+        targetBar.Text = "Successfully robbed!!!"
+        showPopup("Successfully robbed!!!", true)
+    else
+        targetBar.Text = "Steal?"
+        showPopup("Rob failed", false)
+    end
+    task.delay(1.8, function()
+        if currentTarget then updateTargetUI() end
+    end)
+end
+
+targetBar.Activated:Connect(function()
+    if not currentTarget then return end
+    startSteal()
+end)
+clearBtn.Activated:Connect(clearTarget)
+
+Players.PlayerRemoving:Connect(function(plr)
+    if currentTarget == plr then clearTarget() end
+    local conn = charConns[plr]
+    if conn then conn:Disconnect(); charConns[plr] = nil end
+end)
+
+--════════════════════════════════════════════════════════════════
+-- TARGET SELECTION (Raycast)
+--════════════════════════════════════════════════════════════════
+local function raycastForPlayer(pos)
+    local cam = Workspace.CurrentCamera
+    if not cam then return nil end
+    local ray = cam:ViewportPointToRay(pos.X, pos.Y)
+    local filter = {}
+    if player.Character then table.insert(filter, player.Character) end
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = filter
+    params.IgnoreWater = true
+    local result = Workspace:Raycast(ray.Origin, ray.Direction * 2000, params)
+    if not result or not result.Instance then return nil end
+    local hit = result.Instance
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Character and hit:IsDescendantOf(p.Character) then return p end
+    end
+    return nil
+end
+
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed or not unlocked then return end
+    if input.KeyCode == CONFIG.TOGGLE_KEY then
+        if isOpen then close() else open() end
+        return
+    end
+    if not (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then return end
+    local pos = Vector2.new(input.Position.X, input.Position.Y)
+
+    if isOpen then
+        local pAbs, pSize = panel.AbsolutePosition, panel.AbsoluteSize
+        if pos.X >= pAbs.X and pos.X <= pAbs.X + pSize.X and pos.Y >= pAbs.Y and pos.Y <= pAbs.Y + pSize.Y then return end
+    end
+
+    local target = raycastForPlayer(pos)
+    if target then
+        selectPlayer(target)
+        if not isOpen then open() end
+    else
+        if isOpen then close() end
+    end
+end)
+
+--════════════════════════════════════════════════════════════════
+-- KEY VERIFICATION
+--════════════════════════════════════════════════════════════════
+local function tryKey()
+    if unlocked then return end
+    local input = string.match(keyInput.Text, "^%s*(.-)%s*$") or ""
+    if input == "" then
+        statusLabel.Text = "Enter your key"
+        statusLabel.TextColor3 = GRAY
+        return
+    end
+
+    local valid = false
+    for _, entry in ipairs(VALID_KEYS) do
+        if type(entry) == "table" and entry.key and string.lower(input) == string.lower(entry.key) then
+            valid = true; break
+        elseif type(entry) == "string" and string.lower(input) == string.lower(entry) then
+            valid = true; break
+        end
+    end
+
+    if valid then
+        unlocked = true
+        keyInput:ReleaseFocus()
+        statusLabel.Text = "Access granted"
+        statusLabel.TextColor3 = GREEN
+        verifyCaption.Text = "VERIFIED"
+        verifyGrad.Color = ColorSequence.new(GREEN, Color3.fromRGB(60, 190, 200))
+        tween(inputStroke, 0.25, { Color = GREEN })
+
+        task.wait(0.45)
+        keyView.Visible = false
+        qualityView.Visible = true
+        qualityView.GroupTransparency = 0
+    else
+        statusLabel.Text = "Invalid key"
+        statusLabel.TextColor3 = RED
+        tween(inputStroke, 0.1, { Color = RED })
+        task.delay(0.7, function() if not unlocked then tween(inputStroke, 0.3, { Color = STROKE_IDLE }) end end)
+    end
+end
+
+verifyBtn.Activated:Connect(tryKey)
+keyInput.FocusLost:Connect(function(enterPressed)
+    if enterPressed then tryKey()
+    elseif not unlocked then tween(inputStroke, 0.25, { Color = STROKE_IDLE }) end
+end)
+keyInput.Focused:Connect(function() if not unlocked then tween(inputStroke, 0.2, { Color = CONFIG.ACCENT_A }) end end)
+
+local function choosePerformance(preset)
+    if not unlocked or busy then return end
+    busy = true
+    if preset == "weak" then
+        CONFIG.PARTICLE_AMOUNT, CONFIG.PARTICLE_SIZE, CONFIG.PARTICLE_SPEED = 0.22, 1.35, 0.65
+    else
+        CONFIG.PARTICLE_AMOUNT, CONFIG.PARTICLE_SIZE, CONFIG.PARTICLE_SPEED = 1.8, 3.2, 1.65
+    end
+    qualityView.Visible = false
+    local loaded = runLoadingScreen()
+    if loaded then
+        menuView.Visible = true
+        menuView.GroupTransparency = 1
+        panel.Visible = false
+        busy = false
+        open()
+        tween(menuView, 0.35, { GroupTransparency = 0 }, EASE.Quad)
+        if placeMode == "NORMAL" then
+            task.delay(1.2, function() showPopup("Trading Plaza Normal detected", true, "✓") end)
+        elseif placeMode == "PRO" then
+            task.delay(1.2, function() showPopup("Trading Plaza Pro detected (!!!)", true, "★") end)
+        end
+    else
+        statusLabel.Text = "This place is in loading-only mode"
+        statusLabel.TextColor3 = GRAY
+    end
+    busy = false
+end
+weakButton.Activated:Connect(function() choosePerformance("weak") end)
+strongButton.Activated:Connect(function() choosePerformance("strong") end)
+
+--════════════════════════════════════════════════════════════════
+-- OPEN / CLOSE LOGIC
+--════════════════════════════════════════════════════════════════
+local pulse = 0
+local function menuSize()
+    local s = getScreen()
+    return Vector2.new(math.min(380, s.X - 24), math.min(460, s.Y - 24))
+end
+
 function open()
     if isOpen or busy or not unlocked then return end
     isOpen, busy = true, true
-    menuView.Size = UDim2.fromOffset(380, 460); menuView.GroupTransparency = 1; menuView.Visible = true
-    panel.Position = UDim2.fromOffset(orbPos.X, orbPos.Y); panel.Size = UDim2.fromOffset(CONFIG.ORB_SIZE, CONFIG.ORB_SIZE); panelCorner.CornerRadius = UDim.new(0, CONFIG.ORB_SIZE / 2); panel.GroupTransparency = 1; panel.Visible = true; backdrop.Visible = true
-    tween(panel, 0.2, { GroupTransparency = 0 }, EASE.Quad); tween(panel, 0.65, { Size = UDim2.fromOffset(380, 460) }, EASE.Back); tween(panel, 0.55, { Position = UDim2.fromScale(0.5, 0.5) }, EASE.Quint); tween(panelCorner, 0.55, { CornerRadius = UDim.new(0, 28) }, EASE.Quint)
-    tween(backdrop, 0.4, { BackgroundTransparency = 0.62 }, EASE.Quad); tween(dim, 0.5, { Brightness = -0.05, Saturation = -0.2 }); tween(orbScale, 0.25, { Scale = 0 })
-    task.delay(0.25, function() if isOpen then orbRoot.Visible = false end; tween(menuView, 0.35, { GroupTransparency = 0 }, EASE.Quad) end)
+    local sz = menuSize()
+    menuView.Size = UDim2.fromOffset(sz.X, sz.Y)
+    menuView.GroupTransparency = 1
+    menuView.Visible = true
+    panel.Position = UDim2.fromOffset(orbPos.X, orbPos.Y)
+    panel.Size = UDim2.fromOffset(CONFIG.ORB_SIZE, CONFIG.ORB_SIZE)
+    panelCorner.CornerRadius = UDim.new(0, CONFIG.ORB_SIZE / 2)
+    panel.GroupTransparency = 1
+    panel.Visible = true
+    backdrop.Visible = true
+    tween(panel, 0.2, { GroupTransparency = 0 }, EASE.Quad)
+    tween(panel, 0.65, { Size = UDim2.fromOffset(sz.X, sz.Y) }, EASE.Back)
+    tween(panel, 0.55, { Position = UDim2.fromScale(0.5, 0.5) }, EASE.Quint)
+    tween(panelCorner, 0.55, { CornerRadius = UDim.new(0, 28) }, EASE.Quint)
+    tween(backdrop, 0.4, { BackgroundTransparency = 0.62 }, EASE.Quad)
+    tween(dim, 0.5, { Brightness = -0.05, Saturation = -0.2 })
+    tween(orbScale, 0.25, { Scale = 0 })
+    pulse += 6
+    task.delay(0.25, function()
+        if isOpen then orbRoot.Visible = false end
+        tween(menuView, 0.35, { GroupTransparency = 0 }, EASE.Quad)
+    end)
     task.delay(0.6, function() busy = false end)
 end
 
@@ -552,109 +917,85 @@ function close()
     tween(menuView, 0.15, { GroupTransparency = 1 }, EASE.Quad)
     tween(panel, 0.45, { Size = UDim2.fromOffset(CONFIG.ORB_SIZE, CONFIG.ORB_SIZE), Position = UDim2.fromOffset(orbPos.X, orbPos.Y) }, EASE.Quint, DIR.InOut)
     tween(panelCorner, 0.45, { CornerRadius = UDim.new(0, CONFIG.ORB_SIZE / 2) }, EASE.Quint, DIR.InOut)
-    tween(backdrop, 0.35, { BackgroundTransparency = 1 }, EASE.Quad); tween(dim, 0.4, { Brightness = 0, Saturation = 0 })
+    tween(backdrop, 0.35, { BackgroundTransparency = 1 }, EASE.Quad)
+    tween(dim, 0.4, { Brightness = 0, Saturation = 0 })
+    pulse += 4
     task.delay(0.25, function() tween(panel, 0.2, { GroupTransparency = 1 }, EASE.Quad) end)
-    task.delay(0.3, function() orbRoot.Visible = true; tween(orbScale, 0.45, { Scale = 1 }, EASE.Back) end)
-    task.delay(0.5, function() panel.Visible = false; backdrop.Visible = false; busy = false end)
+    task.delay(0.3, function()
+        orbRoot.Visible = true
+        tween(orbScale, 0.45, { Scale = 1 }, EASE.Back)
+    end)
+    task.delay(0.5, function()
+        panel.Visible = false
+        backdrop.Visible = false
+        busy = false
+    end)
 end
 
-UserInputService.InputBegan:Connect(function(input, processed)
-    if processed or not unlocked then return end
-    if input.KeyCode == CONFIG.TOGGLE_KEY then if isOpen then close() else open() end return end
-    if not (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then return end
-    local pos = Vector2.new(input.Position.X, input.Position.Y)
-    if isOpen then
-        local pAbs, pSize = panel.AbsolutePosition, panel.AbsoluteSize
-        if pos.X >= pAbs.X and pos.X <= pAbs.X + pSize.X and pos.Y >= pAbs.Y and pos.Y <= pAbs.Y + pSize.Y then return end
-    end
-    local cam = Workspace.CurrentCamera; local ray = cam:ViewportPointToRay(pos.X, pos.Y)
-    local result = Workspace:Raycast(ray.Origin, ray.Direction * 2000, RaycastParams.new())
-    if result and result.Instance then
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= player and p.Character and result.Instance:IsDescendantOf(p.Character) then
-                selectPlayer(p); if not isOpen then open() end; return
-            end
-        end
-    end
-    if isOpen then close() end
-end)
-
 --════════════════════════════════════════════════════════════════
--- INITIALIZATION & MAIN LOOP
+-- MAIN LOOP (Spring, Blur, Stats)
 --════════════════════════════════════════════════════════════════
-local pulse = 0; local blurCur = 0; local lastLook; local frames, fpsTimer = 0, 0
+local blurCur = 0
+local lastLook
+local frames, fpsTimer = 0, 0
 
-verifyBtn.Activated:Connect(function()
-    if unlocked then return end
-    local input = string.match(keyInput.Text, "^%s*(.-)%s*$") or ""
-    local valid = false
-    for _, entry in ipairs(VALID_KEYS) do
-        if type(entry) == "table" and entry.key and string.lower(input) == string.lower(entry.key) then valid = true; break
-        elseif type(entry) == "string" and string.lower(input) == string.lower(entry) then valid = true; break end
-    end
-    if valid then
-        unlocked = true; keyView.Visible = false; qualityView.Visible = true; qualityView.GroupTransparency = 0; panel.Size = UDim2.fromOffset(340, 270)
-    else
-        tween(keyInput, 0.1, { Position = UDim2.new(0.5, 10, 0, 92) }, EASE.Quad)
-        task.delay(0.1, function() tween(keyInput, 0.1, { Position = UDim2.new(0.5, 0, 0, 92) }) end)
-    end
-end)
-
-weakButton.Activated:Connect(function()
-    ESP_CFG.PartAmount = 0.5; ESP_CFG.PartSize = 1.5; ESP_CFG.PartSpeed = 1
-    for k in pairs(ESP_CFG.Effects) do ESP_CFG.Effects[k] = (k == "Sparkles") end
-    qualityView.Visible = false; panel.Visible = false
-    task.spawn(function()
-        runLoadingScreen()
-        if not isOpen then open() end
-        task.delay(0.3, function() showPopup and showPopup("Weak mode loaded", true) end)
-    end)
-end)
-
-strongButton.Activated:Connect(function()
-    ESP_CFG.PartAmount = 3; ESP_CFG.PartSize = 2.5; ESP_CFG.PartSpeed = 3
-    for k in pairs(ESP_CFG.Effects) do ESP_CFG.Effects[k] = true end
-    qualityView.Visible = false; panel.Visible = false
-    task.spawn(function()
-        runLoadingScreen()
-        if not isOpen then open() end
-        task.delay(0.3, function() showPopup and showPopup("Strong mode loaded", true) end)
-    end)
-end)
-
--- Blur dinámico (solo al mundo, no a la UI)
 RunService.RenderStepped:Connect(function(rawDt)
     local dt = math.min(rawDt, 1 / 30)
-    local k = dragging and 600 or 170; local z = dragging and 1 or 0.62; local c = 2 * z * math.sqrt(k)
-    orbVel += ((orbTarget - orbPos) * k - orbVel * c) * dt; orbPos += orbVel * dt
+    local k = dragging and 600 or 170
+    local z = dragging and 1 or 0.62
+    local c = 2 * z * math.sqrt(k)
+    orbVel += ((orbTarget - orbPos) * k - orbVel * c) * dt
+    orbPos += orbVel * dt
     local s, r = getScreen(), CONFIG.ORB_SIZE / 2
-    orbPos = Vector2.new(math.clamp(orbPos.X, r, s.X - r), math.clamp(orbPos.Y, r, s.Y - r)); orbRoot.Position = UDim2.fromOffset(orbPos.X, orbPos.Y)
+    orbPos = Vector2.new(math.clamp(orbPos.X, r, s.X - r), math.clamp(orbPos.Y, r, s.Y - r))
+    orbRoot.Position = UDim2.fromOffset(orbPos.X, orbPos.Y)
 
     local rot = (os.clock() * 80) % 360
     for _, g in ipairs(spinners) do g.Rotation = rot end
-    for _, f in ipairs(flows) do f.Position = UDim2.fromOffset(-(os.clock() * 50) % FLOW_W, 0) end
 
-    local motionTarget = 0; local cam = Workspace.CurrentCamera
+    local motionTarget = 0
+    local cam = Workspace.CurrentCamera
     if cam then
         local look = cam.CFrame.LookVector
-        if lastLook and isOpen then
-            local ang = math.acos(math.clamp(look:Dot(lastLook), -1, 1)); local speed = ang / math.max(rawDt, 1 / 240)
-            motionTarget = math.clamp((speed - 2.2) * 2.2, 0, 12)
+        if lastLook and CONFIG.MOTION_BLUR then
+            local ang = math.acos(math.clamp(look:Dot(lastLook), -1, 1))
+            local speed = ang / math.max(rawDt, 1 / 240)
+            motionTarget = math.clamp((speed - 2.2) * 2.2, 0, CONFIG.MOTION_BLUR_MAX)
         end
         lastLook = look
     end
-    local targetBlur = isOpen and 24 or motionTarget
-    blurCur += (targetBlur - blurCur) * (1 - math.exp(-10 * dt))
-    pulse *= math.exp(-5 * dt); blur.Size = math.clamp(blurCur + pulse, 0, 56); blur.Enabled = blur.Size > 0.2
 
-    -- Update ESP
-    if currentTarget and currentTarget.Character then
-        updateESP(os.clock(), dt)
+    local target = isOpen and CONFIG.MENU_BLUR or motionTarget
+    local rate = isOpen and CONFIG.BLUR_OPEN_SPEED or (target > blurCur and CONFIG.BLUR_RISE_SPEED or CONFIG.BLUR_CLOSE_SPEED)
+    blurCur += (target - blurCur) * (1 - math.exp(-rate * dt))
+    pulse *= math.exp(-5 * dt)
+
+    local size = math.clamp(blurCur + pulse, 0, 56)
+    blur.Size = size
+    blur.Enabled = size > 0.2
+
+    frames += 1
+    fpsTimer += rawDt
+    if fpsTimer >= 0.5 then
+        if isOpen then
+            fpsValue.Text = tostring(math.floor(frames / fpsTimer + 0.5))
+            local ok, ping = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+            pingValue.Text = ok and (math.floor(ping) .. " ms") or "--"
+            local elapsed = os.time() - sessionStart
+            timeValue.Text = string.format("%02d:%02d", math.floor(elapsed / 60), elapsed % 60)
+        end
+        frames, fpsTimer = 0, 0
     end
-
-    -- Stats
-    frames += 1; fpsTimer += rawDt
-    if fpsTimer >= 0.5 and isOpen then frames, fpsTimer = 0, 0 end
 end)
 
-task.delay(0.4, function() if not isOpen then orbRoot.Visible = true; tween(orbScale, 0.7, { Scale = 1 }, EASE.Back) end end)
+--════════════════════════════════════════════════════════════════
+-- INTRO ANIMATION
+--════════════════════════════════════════════════════════════════
+task.delay(0.4, function()
+    if unlocked and not isOpen then
+        orbRoot.Visible = true
+        tween(orbScale, 0.7, { Scale = 1 }, EASE.Back)
+    else
+        orbRoot.Visible = false
+    end
+end)
