@@ -1,11 +1,11 @@
---[[
-    ISLAND UI · v5 · Roblox Studio (LocalScript)
-    - Key system via GitHub Gist (external keys)
-    - Loading screen AFTER key validation (30s realistic)
-    - Place ID gate (3 allowed places)
-    - NeonESP integrated: neon blue highlight + rainbow on select + particles
-    - Steal button with high-contrast text
-    - Premium floating button (gold/purple gradient)
+ --[[
+    ISLAND UI · v6 · Delta Executor Compatible
+    - Lee llaves de Gist (compatible con Delta usando game:HttpGet / request)
+    - Loading screen de 30s DESPUÉS de la llave
+    - NeonESP integrado (máximo brillo, partículas, velocidad x1)
+    - El ESP se queda puesto hasta cambiar de objetivo o salir
+    - Botón "Steal?" con texto blanco legible
+    - Botón flotante premium (dorado/morado)
 ]]
 
 local Players = game:GetService("Players")
@@ -33,63 +33,19 @@ local CONFIG = {
     TARGET_NAME = "Abeljajajjj",
     STEAL_DURATION = 10,
 
-    -- Neon ESP settings (maxed out except speed = 1x)
-    NEON_COLOR = Color3.fromRGB(0, 80, 255),   -- azul neón
-    NEON_OUTLINE = Color3.fromRGB(0, 200, 255), -- cian neón
-    RAINBOW_SPEED = 1,                          -- x1 (no cambiar)
-    PARTICLE_AMOUNT = 3,                         -- máximo
-    PARTICLE_SIZE = 2.5,                         -- máximo
-    PARTICLE_SPEED = 3,                          -- máximo
+    -- Neon ESP settings (al máximo)
+    NEON_COLOR = Color3.fromRGB(0, 80, 255),   
+    NEON_OUTLINE = Color3.fromRGB(0, 200, 255), 
+    RAINBOW_SPEED = 1,                          
+    PARTICLE_AMOUNT = 3,                        
+    PARTICLE_SIZE = 2.5,                        
+    PARTICLE_SPEED = 3,                         
 
     ACCENT_A = Color3.fromRGB(110, 140, 255),
     ACCENT_B = Color3.fromRGB(185, 105, 255),
     BG = Color3.fromRGB(16, 16, 24),
 }
 
---════════════════════════════════════════════════════════════════
--- GIST KEY SYSTEM
---════════════════════════════════════════════════════════════════
-local KEY_GIST_URL = "https://gist.githubusercontent.com/TU_USUARIO/TU_ID/raw/keys.json"
--- Reemplaza con tu URL real del Gist (botón Raw)
-
-local function fetchKeys()
-    local ok, response = pcall(function()
-        return HttpService:GetAsync(KEY_GIST_URL)
-    end)
-    if not ok then
-        warn("[IslandUI] No se pudo cargar el Gist de llaves.")
-        return { "test" } -- fallback local
-    end
-    local ok2, data = pcall(function()
-        return HttpService:JSONDecode(response)
-    end)
-    if ok2 and type(data) == "table" and data.keys then
-        return data.keys
-    end
-    -- Si el Gist es texto plano (una llave por línea)
-    local keys = {}
-    for line in response:gmatch("[^\r\n]+") do
-        table.insert(keys, line)
-    end
-    return keys
-end
-
-local VALID_KEYS = fetchKeys()
-
---════════════════════════════════════════════════════════════════
--- PLACE ID GATE
---════════════════════════════════════════════════════════════════
-local ALLOWED_PLACES = {
-    [109983668079237] = "TRADING_ONLY",
-    [78906538690694]  = "NORMAL",
-    [119594317142884] = "PRO",
-}
-local placeMode = ALLOWED_PLACES[game.PlaceId]
-if not placeMode then return end
-
---════════════════════════════════════════════════════════════════
--- HELPERS
---════════════════════════════════════════════════════════════════
 local GRAY = Color3.fromRGB(150, 150, 172)
 local WHITE = Color3.new(1, 1, 1)
 local GREEN = Color3.fromRGB(80, 220, 140)
@@ -100,6 +56,9 @@ local STROKE_IDLE = Color3.fromRGB(58, 58, 82)
 local EASE = Enum.EasingStyle
 local DIR = Enum.EasingDirection
 
+--════════════════════════════════════════════════════════════════
+-- HELPERS
+--════════════════════════════════════════════════════════════════
 local function tween(obj, duration, props, style, direction)
     local t = TweenService:Create(obj, TweenInfo.new(duration, style or EASE.Quint, direction or DIR.Out), props)
     t:Play()
@@ -137,7 +96,7 @@ local function attachPress(btn, hover, down)
 end
 
 --════════════════════════════════════════════════════════════════
--- CLEANUP
+-- LIMPIEZA Y PLACE ID
 --════════════════════════════════════════════════════════════════
 for _, name in ipairs({ "IslandUI", "IslandUI_Loading" }) do
     local old = playerGui:FindFirstChild(name)
@@ -148,6 +107,14 @@ for _, n in ipairs({ "IslandUI_Blur", "IslandUI_Dim" }) do
     if o then o:Destroy() end
 end
 
+local ALLOWED_PLACES = {
+    [109983668079237] = "TRADING_ONLY",
+    [78906538690694]  = "NORMAL",
+    [119594317142884] = "PRO",
+}
+local placeMode = ALLOWED_PLACES[game.PlaceId]
+if not placeMode then return end
+
 --════════════════════════════════════════════════════════════════
 -- LIGHTING
 --════════════════════════════════════════════════════════════════
@@ -155,7 +122,123 @@ local blur = new("BlurEffect", { Name = "IslandUI_Blur", Size = 0, Enabled = fal
 local dim = new("ColorCorrectionEffect", { Name = "IslandUI_Dim", Parent = Lighting })
 
 --════════════════════════════════════════════════════════════════
--- STATE
+-- GIST KEY SYSTEM (Delta Compatible)
+--════════════════════════════════════════════════════════════════
+local KEY_URL = "https://gist.githubusercontent.com/abelmeronapwnw-design/d0801495daa4d6b52aa4f0f101d03946/raw/f03cdf7f92d49ea4219eae04621f27f2856c460f/keys.json"
+
+local function fetchKeys()
+    local body
+    local req = (syn and syn.request) or (http and http.request) or http_request or (delta and delta.request) or request
+    
+    if req then
+        local ok, res = pcall(function() return req({ Url = KEY_URL, Method = "GET" }) end)
+        if ok and res and res.Body then body = res.Body end
+    end
+    
+    if not body then
+        local ok, res = pcall(function() return game:HttpGet(KEY_URL) end)
+        if ok then body = res end
+    end
+
+    if not body then return {} end
+
+    local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
+    if ok and type(data) == "table" then
+        return data
+    end
+    return {}
+end
+
+local VALID_KEYS = fetchKeys()
+
+--════════════════════════════════════════════════════════════════
+-- LOADING SCREEN
+--════════════════════════════════════════════════════════════════
+local function runLoadingScreen()
+    local loadingGui = new("ScreenGui", {
+        Name = "IslandUI_Loading", ResetOnSpawn = false, IgnoreGuiInset = true,
+        DisplayOrder = 2000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = playerGui,
+    })
+    local bg = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(8, 8, 14), BackgroundTransparency = 0.35, Parent = loadingGui })
+    local content = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(380, 150), BackgroundTransparency = 1, Parent = bg })
+    
+    new("TextLabel", { Text = "ISLAND UI", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = CONFIG.ACCENT_A,
+        TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(1, 0, 0, 16), Parent = content })
+    
+    local pctLabel = new("TextLabel", { Text = "0%", Font = Enum.Font.GothamBold, TextSize = 40, TextColor3 = WHITE,
+        TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 24), Size = UDim2.new(1, 0, 0, 50), Parent = content })
+    
+    local progBg = new("Frame", { Position = UDim2.new(0.5, -160, 0, 86), Size = UDim2.fromOffset(320, 4), BackgroundColor3 = Color3.fromRGB(40, 40, 55), Parent = content },
+        { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+    
+    local progFill = new("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = WHITE, Parent = progBg },
+        { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+    new("UIGradient", { Color = ColorSequence.new(CONFIG.ACCENT_A, CONFIG.ACCENT_B), Parent = progFill })
+    
+    local stepLbl = new("TextLabel", { Text = "Loading...", Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = GRAY,
+        TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 106), Size = UDim2.new(1, 0, 0, 18), Parent = content })
+
+    local LOAD_TOTAL = 30
+    local SEG = {
+        { t0=0.0,  t1=2.0,  p0=0,  p1=9  }, { t0=2.0,  t1=6.5,  p0=9,  p1=12 },
+        { t0=6.5,  t1=8.2,  p0=12, p1=27 }, { t0=8.2,  t1=10.5, p0=27, p1=33 },
+        { t0=10.5, t1=14.0, p0=33, p1=36 }, { t0=14.0, t1=15.6, p0=36, p1=55 },
+        { t0=15.6, t1=17.6, p0=55, p1=61 }, { t0=17.6, t1=21.0, p0=61, p1=64 },
+        { t0=21.0, t1=22.6, p0=64, p1=83 }, { t0=22.6, t1=24.6, p0=83, p1=89 },
+        { t0=24.6, t1=28.0, p0=89, p1=92 }, { t0=28.0, t1=29.5, p0=92, p1=99 },
+        { t0=29.5, t1=30.0, p0=99, p1=100 },
+    }
+    local function pctAt(t)
+        if t >= LOAD_TOTAL then return 100 end
+        for _, s in ipairs(SEG) do
+            if t <= s.t1 then
+                local a = (t - s.t0) / math.max(s.t1 - s.t0, 0.001)
+                a = math.clamp(a, 0, 1)
+                local e = a * a * (3 - 2 * a)
+                return s.p0 + (s.p1 - s.p0) * e
+            end
+        end
+        return 100
+    end
+    
+    local steps = { "Loading core modules", "Loading interfaces", "Loading models", "Loading libraries", "Loading assets", "Calibrating", "Finalizing" }
+    local start = os.clock()
+    local lastStep = ""
+    
+    while true do
+        local el = os.clock() - start
+        if el >= LOAD_TOTAL then break end
+        local pct = pctAt(el)
+        pctLabel.Text = string.format("%d%%", math.floor(pct))
+        progFill.Size = UDim2.new(pct / 100, 0, 1, 0)
+        local step = steps[math.clamp(math.floor(pct / 15) + 1, 1, #steps)]
+        if step ~= lastStep then lastStep = step; stepLbl.Text = step .. "..." end
+        task.wait(1 / 30)
+    end
+    pctLabel.Text = "100%"
+    progFill.Size = UDim2.new(1, 0, 1, 0)
+    
+    if placeMode == "TRADING_ONLY" then
+        stepLbl.Text = "Running in Trading Plaza (Disabled)"
+        task.wait(2)
+        loadingGui:Destroy()
+        return false
+    end
+    
+    task.wait(0.4)
+    loadingGui:Destroy()
+    return true
+end
+
+if placeMode == "TRADING_ONLY" then
+    blur.Size = 22
+    blur.Enabled = true
+    runLoadingScreen()
+    return
+end
+
+--════════════════════════════════════════════════════════════════
+-- ESTADO
 --════════════════════════════════════════════════════════════════
 local isOpen, busy, unlocked = false, false, false
 local sessionStart = os.time()
@@ -167,12 +250,8 @@ local close, open
 -- BASE GUI
 --════════════════════════════════════════════════════════════════
 local gui = new("ScreenGui", {
-    Name = "IslandUI",
-    ResetOnSpawn = false,
-    IgnoreGuiInset = true,
-    DisplayOrder = 1000,
-    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-    Parent = playerGui,
+    Name = "IslandUI", ResetOnSpawn = false, IgnoreGuiInset = true,
+    DisplayOrder = 1000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = playerGui,
 })
 
 local function getScreen()
@@ -182,79 +261,37 @@ local function getScreen()
     return cam and cam.ViewportSize or Vector2.new(1280, 720)
 end
 
-local backdrop = new("Frame", {
-    Size = UDim2.fromScale(1, 1),
-    BackgroundColor3 = Color3.new(0, 0, 0),
-    BackgroundTransparency = 1,
-    Visible = false,
-    ZIndex = 1,
-    Parent = gui,
-})
-
+local backdrop = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, Visible = false, ZIndex = 1, Parent = gui })
 local spinners = {}
 
 --════════════════════════════════════════════════════════════════
--- PANEL
+-- PANEL & VISTAS
 --════════════════════════════════════════════════════════════════
 local panel = new("CanvasGroup", {
-    Name = "Panel",
-    AnchorPoint = Vector2.new(0.5, 0.5),
-    Position = UDim2.fromScale(0.5, 0.5),
-    Size = UDim2.fromOffset(CONFIG.ORB_SIZE, CONFIG.ORB_SIZE),
-    BackgroundColor3 = CONFIG.BG,
-    BackgroundTransparency = 0.1,
-    GroupTransparency = 1,
-    Active = true,
-    Visible = false,
-    ZIndex = 5,
-    Parent = gui,
+    Name = "Panel", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+    Size = UDim2.fromOffset(CONFIG.ORB_SIZE, CONFIG.ORB_SIZE), BackgroundColor3 = CONFIG.BG,
+    BackgroundTransparency = 0.1, GroupTransparency = 1, Active = true, Visible = false, ZIndex = 5, Parent = gui,
 })
 local panelCorner = new("UICorner", { CornerRadius = UDim.new(0, CONFIG.ORB_SIZE / 2), Parent = panel })
-local panelStroke = new("UIStroke", {
-    Thickness = 1.5,
-    Color = WHITE,
-    Transparency = 0.3,
-    ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-    Parent = panel,
-})
+local panelStroke = new("UIStroke", { Thickness = 1.5, Color = WHITE, Transparency = 0.3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = panel })
 table.insert(spinners, new("UIGradient", { Color = accentSeq(), Parent = panelStroke }))
 
 local function makeView(name, sizeX, sizeY)
     return new("CanvasGroup", {
-        Name = name,
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.fromScale(0.5, 0.5),
-        Size = UDim2.fromOffset(sizeX or 340, sizeY or 240),
-        BackgroundTransparency = 1,
-        GroupTransparency = 1,
-        Visible = false,
-        ZIndex = 6,
-        Parent = panel,
+        Name = name, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(sizeX or 340, sizeY or 240), BackgroundTransparency = 1,
+        GroupTransparency = 1, Visible = false, ZIndex = 6, Parent = panel,
     })
 end
 
 local function makeClose(parent)
     local btn = new("TextButton", {
-        Name = "Close",
-        AnchorPoint = Vector2.new(1, 0),
-        Position = UDim2.new(1, -16, 0, 16),
-        Size = UDim2.fromOffset(28, 28),
-        BackgroundColor3 = Color3.fromRGB(34, 34, 48),
-        Text = "",
-        AutoButtonColor = false,
-        ZIndex = 8,
-        Parent = parent,
+        Name = "Close", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 16),
+        Size = UDim2.fromOffset(28, 28), BackgroundColor3 = Color3.fromRGB(34, 34, 48),
+        Text = "", AutoButtonColor = false, ZIndex = 8, Parent = parent,
     }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
     for _, rot in ipairs({ 45, -45 }) do
-        new("Frame", {
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromOffset(12, 2),
-            Rotation = rot,
-            BackgroundColor3 = Color3.fromRGB(190, 190, 210),
-            ZIndex = 9,
-            Parent = btn,
-        })
+        new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(12, 2), Rotation = rot, BackgroundColor3 = Color3.fromRGB(190, 190, 210), ZIndex = 9, Parent = btn })
     end
     attachPress(btn, 1.1, 0.9)
     btn.Activated:Connect(function() close() end)
@@ -269,15 +306,13 @@ local function text(parent, props)
 end
 
 --════════════════════════════════════════════════════════════════
--- KEY VIEW (solo llave, sin carga aún)
+-- KEY VIEW
 --════════════════════════════════════════════════════════════════
 local keyView = makeView("KeyView", 340, 240)
 makeClose(keyView)
 
-text(keyView, { Text = "Access", Font = Enum.Font.GothamBold, TextSize = 22, TextColor3 = WHITE,
-    TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(24, 22), Size = UDim2.new(1, -90, 0, 28) })
-text(keyView, { Text = "Enter your key to continue", Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = GRAY,
-    TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(24, 52), Size = UDim2.new(1, -90, 0, 18) })
+text(keyView, { Text = "Access", Font = Enum.Font.GothamBold, TextSize = 22, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(24, 22), Size = UDim2.new(1, -90, 0, 28) })
+text(keyView, { Text = "Enter your key to continue", Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(24, 52), Size = UDim2.new(1, -90, 0, 18) })
 
 local keyInput = new("TextBox", {
     Name = "KeyInput", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 92),
@@ -302,50 +337,35 @@ local statusLabel = text(keyView, {
 })
 
 --════════════════════════════════════════════════════════════════
--- MENU VIEW (con scroll, target bar, botón Steal)
+-- MENU VIEW
 --════════════════════════════════════════════════════════════════
 local menuView = makeView("MenuView", 380, 460)
 makeClose(menuView)
 
--- Header (avatar + info)
-local avatar = new("ImageLabel", {
-    Position = UDim2.fromOffset(24, 24), Size = UDim2.fromOffset(60, 60),
-    BackgroundColor3 = FIELD_BG, Image = "", ZIndex = 7, Parent = menuView,
-}, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+local avatar = new("ImageLabel", { Position = UDim2.fromOffset(24, 24), Size = UDim2.fromOffset(60, 60), BackgroundColor3 = FIELD_BG, Image = "", ZIndex = 7, Parent = menuView },
+    { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 local avStroke = new("UIStroke", { Thickness = 2, Color = WHITE, Parent = avatar })
 table.insert(spinners, new("UIGradient", { Color = accentSeq(), Parent = avStroke }))
 
-text(menuView, { Text = "Welcome", Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = GRAY,
-    TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(100, 28), Size = UDim2.new(1, -150, 0, 14) })
-text(menuView, { Text = player.DisplayName, Font = Enum.Font.GothamBold, TextSize = 20, TextColor3 = WHITE,
-    TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-    Position = UDim2.fromOffset(100, 44), Size = UDim2.new(1, -150, 0, 26) })
-text(menuView, { Text = "@" .. player.Name, Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = GRAY,
-    TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-    Position = UDim2.fromOffset(100, 70), Size = UDim2.new(1, -150, 0, 16) })
+text(menuView, { Text = "Welcome", Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(100, 28), Size = UDim2.new(1, -150, 0, 14) })
+text(menuView, { Text = player.DisplayName, Font = Enum.Font.GothamBold, TextSize = 20, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(100, 44), Size = UDim2.new(1, -150, 0, 26) })
+text(menuView, { Text = "@" .. player.Name, Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(100, 70), Size = UDim2.new(1, -150, 0, 16) })
 
-new("Frame", { Position = UDim2.fromOffset(24, 104), Size = UDim2.new(1, -48, 0, 1),
-    BackgroundColor3 = WHITE, BackgroundTransparency = 0.9, ZIndex = 7, Parent = menuView })
+new("Frame", { Position = UDim2.fromOffset(24, 104), Size = UDim2.new(1, -48, 0, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.9, ZIndex = 7, Parent = menuView })
 
--- Stats chips
-local chipRow = new("Frame", { Position = UDim2.fromOffset(24, 124), Size = UDim2.new(1, -48, 0, 72),
-    BackgroundTransparency = 1, ZIndex = 7, Parent = menuView,
-}, { new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }) })
+local chipRow = new("Frame", { Position = UDim2.fromOffset(24, 124), Size = UDim2.new(1, -48, 0, 72), BackgroundTransparency = 1, ZIndex = 7, Parent = menuView },
+    { new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }) })
 
 local function makeChip(title, initial, order)
-    local chip = new("Frame", { BackgroundColor3 = FIELD_BG, Size = UDim2.new(1/3, -7, 1, 0), LayoutOrder = order, ZIndex = 7, Parent = chipRow },
-        { new("UICorner", { CornerRadius = UDim.new(0, 14) }) })
-    text(chip, { Text = title, Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = GRAY,
-        TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(14, 12), Size = UDim2.new(1, -28, 0, 14) })
-    return text(chip, { Text = initial, Font = Enum.Font.GothamBold, TextSize = 22, TextColor3 = WHITE,
-        TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(14, 32), Size = UDim2.new(1, -28, 0, 28) })
+    local chip = new("Frame", { BackgroundColor3 = FIELD_BG, Size = UDim2.new(1/3, -7, 1, 0), LayoutOrder = order, ZIndex = 7, Parent = chipRow }, { new("UICorner", { CornerRadius = UDim.new(0, 14) }) })
+    text(chip, { Text = title, Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(14, 12), Size = UDim2.new(1, -28, 0, 14) })
+    return text(chip, { Text = initial, Font = Enum.Font.GothamBold, TextSize = 22, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(14, 32), Size = UDim2.new(1, -28, 0, 28) })
 end
 
 local fpsValue = makeChip("FPS", "--", 1)
 local pingValue = makeChip("PING", "--", 2)
 local timeValue = makeChip("SESSION", "00:00", 3)
 
--- Scroll de opciones
 local scroll = new("ScrollingFrame", {
     Position = UDim2.fromOffset(24, 210), Size = UDim2.new(1, -48, 1, -226),
     BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
@@ -355,15 +375,12 @@ local scroll = new("ScrollingFrame", {
 }, { new("UIListLayout", { FillDirection = Enum.FillDirection.Vertical, Padding = UDim.new(0, 12), SortOrder = Enum.SortOrder.LayoutOrder }),
     new("UIPadding", { PaddingRight = UDim.new(0, 6), PaddingBottom = UDim.new(0, 8) }) })
 
-text(scroll, { Text = "TARGET", Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = GRAY,
-    TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 14), LayoutOrder = 1 })
+text(scroll, { Text = "TARGET", Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 14), LayoutOrder = 1 })
 
--- BOTÓN STEAL con texto de alto contraste (blanco sobre fondo oscuro)
 local targetBar = new("TextButton", {
     Name = "TargetBar", Size = UDim2.new(1, 0, 0, 48), BackgroundColor3 = FIELD_BG,
     Text = "Match not found", Font = Enum.Font.GothamBold, TextSize = 15,
-    TextColor3 = WHITE, -- texto blanco para contraste
-    AutoButtonColor = false, LayoutOrder = 2, ZIndex = 8, Parent = scroll,
+    TextColor3 = WHITE, AutoButtonColor = false, LayoutOrder = 2, ZIndex = 8, Parent = scroll,
 }, { new("UICorner", { CornerRadius = UDim.new(0, 12) }) })
 local targetBarGrad = new("UIGradient", { Color = ColorSequence.new(FIELD_BG, FIELD_BG), Rotation = 20, Parent = targetBar })
 
@@ -372,8 +389,7 @@ local stealProgress = new("Frame", {
     Size = UDim2.new(0, 0, 0, 2), BackgroundColor3 = WHITE, Visible = false, ZIndex = 9, Parent = targetBar,
 }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 
-text(scroll, { Text = "UTILITIES", Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = GRAY,
-    TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 14), LayoutOrder = 3 })
+text(scroll, { Text = "UTILITIES", Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 14), LayoutOrder = 3 })
 
 local clearBtn = new("TextButton", {
     Name = "ClearTarget", Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = FIELD_BG,
@@ -383,60 +399,45 @@ local clearBtn = new("TextButton", {
 new("UIStroke", { Thickness = 1, Color = STROKE_IDLE, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = clearBtn })
 attachPress(clearBtn, 1.02, 0.97)
 
-text(scroll, { Text = ("Press %s to toggle"):format(CONFIG.TOGGLE_KEY.Name), Font = Enum.Font.Gotham,
-    TextSize = 11, TextColor3 = Color3.fromRGB(100, 100, 125), TextXAlignment = Enum.TextXAlignment.Center,
-    Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 5 })
+text(scroll, { Text = ("Press %s to toggle"):format(CONFIG.TOGGLE_KEY.Name), Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = Color3.fromRGB(100, 100, 125), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 16), LayoutOrder = 5 })
 
--- Avatar thumbnail
 task.spawn(function()
-    local ok, img = pcall(function()
-        return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
-    end)
+    local ok, img = pcall(function() return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100) end)
     if ok then avatar.Image = img end
 end)
 
 --════════════════════════════════════════════════════════════════
--- ORB (botón flotante premium: dorado/morado)
+-- ORB PREMIUM (Dorado / Morado)
 --════════════════════════════════════════════════════════════════
-local orbRoot = new("Frame", {
-    Name = "OrbRoot", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(CONFIG.ORB_SIZE, CONFIG.ORB_SIZE),
-    BackgroundTransparency = 1, ZIndex = 10, Parent = gui,
-})
+local orbRoot = new("Frame", { Name = "OrbRoot", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(CONFIG.ORB_SIZE, CONFIG.ORB_SIZE), BackgroundTransparency = 1, ZIndex = 10, Parent = gui })
 local orbScale = new("UIScale", { Scale = 0, Parent = orbRoot })
 
 local glow = new("Frame", {
-    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-    Size = UDim2.fromScale(1.55, 1.55), BackgroundColor3 = Color3.fromRGB(255, 200, 50), -- dorado
-    BackgroundTransparency = 0.82, ZIndex = 1, Parent = orbRoot,
+    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1.55, 1.55),
+    BackgroundColor3 = Color3.fromRGB(255, 200, 50), BackgroundTransparency = 0.82, ZIndex = 1, Parent = orbRoot,
 }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 local glowScale = new("UIScale", { Parent = glow })
 
 local orb = new("TextButton", {
-    Name = "Orb", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(40, 20, 60), -- morado oscuro
+    Name = "Orb", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(40, 20, 60),
     BackgroundTransparency = 0.05, Text = "", AutoButtonColor = false, ZIndex = 2, Parent = orbRoot,
 }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 
 local orbStroke = new("UIStroke", { Thickness = 2, Color = WHITE, Parent = orb })
-local orbGrad = new("UIGradient", {
-    Color = ColorSequence.new(Color3.fromRGB(255, 200, 50), Color3.fromRGB(180, 100, 255)), -- dorado → morado
-    Rotation = 45,
-    Parent = orbStroke,
-})
+local orbGrad = new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 200, 50), Color3.fromRGB(180, 100, 255)), Rotation = 45, Parent = orbStroke })
+table.insert(spinners, orbGrad)
 
 local core = new("Frame", {
-    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-    Size = UDim2.fromScale(0.42, 0.42), BackgroundColor3 = WHITE, ZIndex = 3, Parent = orb,
+    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.42, 0.42),
+    BackgroundColor3 = WHITE, ZIndex = 3, Parent = orb,
 }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 230, 100), Color3.fromRGB(200, 150, 255)), Parent = core })
-new("Frame", {
-    AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-    Size = UDim2.fromScale(0.36, 0.36), BackgroundColor3 = CONFIG.BG, ZIndex = 4, Parent = core,
-}, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+table.insert(spinners, new("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 230, 100), Color3.fromRGB(200, 150, 255)), Parent = core }))
+new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.36, 0.36), BackgroundColor3 = CONFIG.BG, ZIndex = 4, Parent = core },
+    { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 
 TweenService:Create(glowScale, TweenInfo.new(1.8, EASE.Sine, DIR.InOut, -1, true), { Scale = 1.22 }):Play()
 TweenService:Create(glow, TweenInfo.new(1.8, EASE.Sine, DIR.InOut, -1, true), { BackgroundTransparency = 0.93 }):Play()
 
--- Spring physics
 local startScreen = getScreen()
 local orbPos = Vector2.new(startScreen.X - CONFIG.EDGE_MARGIN - CONFIG.ORB_SIZE / 2, startScreen.Y * 0.45)
 local orbTarget, orbVel, dragging = orbPos, Vector2.zero, false
@@ -444,7 +445,7 @@ orbRoot.Position = UDim2.fromOffset(orbPos.X, orbPos.Y)
 local dragInput, dragStart, dragOrigin, dragMoved
 
 orb.InputBegan:Connect(function(input)
-    if isOpen or busy then return end
+    if isOpen or busy or not unlocked then return end
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
         dragInput, dragStart, dragOrigin = input, input.Position, orbPos
         dragMoved, dragging = false, true
@@ -478,11 +479,11 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-orb.MouseEnter:Connect(function() if not dragging and not isOpen then tween(orbScale, 0.2, { Scale = 1.08 }) end end)
+orb.MouseEnter:Connect(function() if not dragging and not isOpen and unlocked then tween(orbScale, 0.2, { Scale = 1.08 }) end end)
 orb.MouseLeave:Connect(function() if not dragging and not isOpen then tween(orbScale, 0.25, { Scale = 1 }) end end)
 
 --════════════════════════════════════════════════════════════════
--- NEON ESP (integrado)
+-- NEON ESP
 --════════════════════════════════════════════════════════════════
 local function applyNeonHighlight(plr)
     if not plr or not plr.Character then return end
@@ -492,13 +493,12 @@ local function applyNeonHighlight(plr)
     hl.Name = "IslandUI_NeonESP"
     hl.Adornee = plr.Character
     hl.FillColor = CONFIG.NEON_COLOR
-    hl.FillTransparency = 0.35 -- más visible (máximo brillo)
+    hl.FillTransparency = 0.35
     hl.OutlineColor = CONFIG.NEON_OUTLINE
     hl.OutlineTransparency = 0
     hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
     hl.Parent = plr.Character
 
-    -- Partículas neón (máximo)
     local root = plr.Character:FindFirstChild("HumanoidRootPart")
     local emitter
     if root then
@@ -524,7 +524,6 @@ local function applyNeonHighlight(plr)
     local data = { hl = hl, rainbow = false, emitter = emitter }
     highlights[plr] = data
 
-    -- Hilo rainbow al seleccionar
     task.spawn(function()
         while highlights[plr] == data do
             if data.rainbow and data.hl and data.hl.Parent then
@@ -532,9 +531,7 @@ local function applyNeonHighlight(plr)
                 local c = Color3.fromHSV(hue, 1, 1)
                 data.hl.FillColor = c
                 data.hl.OutlineColor = c
-                if data.emitter then
-                    data.emitter.Color = ColorSequence.new(c)
-                end
+                if data.emitter then data.emitter.Color = ColorSequence.new(c) end
             end
             task.wait(0.05)
         end
@@ -573,9 +570,7 @@ local function selectPlayer(plr)
             if not data.rainbow and data.hl then
                 data.hl.FillColor = CONFIG.NEON_COLOR
                 data.hl.OutlineColor = CONFIG.NEON_OUTLINE
-                if data.emitter then
-                    data.emitter.Color = ColorSequence.new(CONFIG.NEON_COLOR, CONFIG.NEON_OUTLINE)
-                end
+                if data.emitter then data.emitter.Color = ColorSequence.new(CONFIG.NEON_COLOR, CONFIG.NEON_OUTLINE) end
             end
         end
         return
@@ -599,16 +594,13 @@ end
 local function setBarVisual(state)
     if state == "empty" then
         targetBarGrad.Color = ColorSequence.new(FIELD_BG, FIELD_BG)
-        targetBar.TextColor3 = GRAY
-        targetBar.Font = Enum.Font.GothamMedium
+        targetBar.TextColor3 = WHITE
     elseif state == "ready" then
         targetBarGrad.Color = ColorSequence.new(CONFIG.ACCENT_A, CONFIG.ACCENT_B)
         targetBar.TextColor3 = WHITE
-        targetBar.Font = Enum.Font.GothamBold
     elseif state == "stealing" then
         targetBarGrad.Color = ColorSequence.new(Color3.fromRGB(60, 50, 120), Color3.fromRGB(80, 60, 150))
         targetBar.TextColor3 = WHITE
-        targetBar.Font = Enum.Font.GothamBold
     end
 end
 
@@ -624,7 +616,9 @@ function updateTargetUI()
 end
 updateTargetUI()
 
--- Popup
+--════════════════════════════════════════════════════════════════
+-- POPUP
+--════════════════════════════════════════════════════════════════
 local function showPopup(msg, success, customIcon)
     local color = success and GREEN or RED
     local icon = customIcon or (success and "✓" or "✕")
@@ -635,12 +629,9 @@ local function showPopup(msg, success, customIcon)
     local sc = new("UIScale", { Scale = 0.6, Parent = popup })
     new("UICorner", { CornerRadius = UDim.new(0, 18), Parent = popup })
     local stroke = new("UIStroke", { Thickness = 2, Color = color, Transparency = 0.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = popup })
-    new("TextLabel", { Text = icon, Font = Enum.Font.GothamBold, TextSize = 28, TextColor3 = color,
-        BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 0), Size = UDim2.fromOffset(44, 76),
-        TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 301, Parent = popup })
-    new("TextLabel", { Text = msg, Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = WHITE,
-        BackgroundTransparency = 1, Position = UDim2.fromOffset(72, 0), Size = UDim2.new(1, -88, 1, 0),
-        TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 301, Parent = popup })
+    new("TextLabel", { Text = icon, Font = Enum.Font.GothamBold, TextSize = 28, TextColor3 = color, BackgroundTransparency = 1, Position = UDim2.fromOffset(18, 0), Size = UDim2.fromOffset(44, 76), TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 301, Parent = popup })
+    new("TextLabel", { Text = msg, Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = WHITE, BackgroundTransparency = 1, Position = UDim2.fromOffset(72, 0), Size = UDim2.new(1, -88, 1, 0), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 301, Parent = popup })
+    
     tween(sc, 0.35, { Scale = 1 }, EASE.Back)
     task.delay(2.2, function()
         tween(sc, 0.25, { Scale = 0.8 }, EASE.Quad, DIR.In)
@@ -653,7 +644,9 @@ local function showPopup(msg, success, customIcon)
     end)
 end
 
--- Flujo de robo (éxito basado en el nombre del ejecutor)
+--════════════════════════════════════════════════════════════════
+-- STEAL FLOW
+--════════════════════════════════════════════════════════════════
 local function startSteal()
     if stealing or not currentTarget then return end
     stealing = true
@@ -674,6 +667,8 @@ local function startSteal()
         stealing = false
         stealProgress.Visible = false
         stealProgress.Size = UDim2.new(0, 0, 0, 2)
+        
+        -- Éxito depende del nombre del ejecutor
         if player.Name == CONFIG.TARGET_NAME then
             showPopup("Success! Brainrot found", true)
         else
@@ -697,7 +692,7 @@ Players.PlayerRemoving:Connect(function(plr)
 end)
 
 --════════════════════════════════════════════════════════════════
--- RAYCAST PARA SELECCIÓN
+-- SELECCIÓN (Raycast)
 --════════════════════════════════════════════════════════════════
 local function raycastForPlayer(pos)
     local cam = Workspace.CurrentCamera
@@ -719,17 +714,19 @@ local function raycastForPlayer(pos)
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)
-    if processed then return end
+    if processed or not unlocked then return end
     if input.KeyCode == CONFIG.TOGGLE_KEY then
         if isOpen then close() else open() end
         return
     end
     if not (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then return end
     local pos = Vector2.new(input.Position.X, input.Position.Y)
+    
     if isOpen then
         local pAbs, pSize = panel.AbsolutePosition, panel.AbsoluteSize
         if pos.X >= pAbs.X and pos.X <= pAbs.X + pSize.X and pos.Y >= pAbs.Y and pos.Y <= pAbs.Y + pSize.Y then return end
     end
+    
     local target = raycastForPlayer(pos)
     if target then
         selectPlayer(target)
@@ -740,71 +737,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 
 --════════════════════════════════════════════════════════════════
--- LOADING SCREEN (después de la llave)
---════════════════════════════════════════════════════════════════
-local function runLoadingScreen()
-    local loadingGui = new("ScreenGui", {
-        Name = "IslandUI_Loading", ResetOnSpawn = false, IgnoreGuiInset = true,
-        DisplayOrder = 2000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = playerGui,
-    })
-    local bg = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(8, 8, 14), BackgroundTransparency = 0.35, Parent = loadingGui })
-    local content = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(380, 150), BackgroundTransparency = 1, Parent = bg })
-    new("TextLabel", { Text = "ISLAND UI", Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = CONFIG.ACCENT_A,
-        TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(1, 0, 0, 16), Parent = content })
-    local pctLabel = new("TextLabel", { Text = "0%", Font = Enum.Font.GothamBold, TextSize = 40, TextColor3 = WHITE,
-        TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 24), Size = UDim2.new(1, 0, 0, 50), Parent = content })
-    local progBg = new("Frame", { Position = UDim2.new(0.5, -160, 0, 86), Size = UDim2.fromOffset(320, 4), BackgroundColor3 = Color3.fromRGB(40, 40, 55), Parent = content },
-        { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-    local progFill = new("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = WHITE, Parent = progBg },
-        { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-    new("UIGradient", { Color = ColorSequence.new(CONFIG.ACCENT_A, CONFIG.ACCENT_B), Parent = progFill })
-    local stepLbl = new("TextLabel", { Text = "Loading...", Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = GRAY,
-        TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 1, Position = UDim2.new(0, 0, 0, 106), Size = UDim2.new(1, 0, 0, 18), Parent = content })
-
-    -- 30s de carga realista (segmentos con stalls y bursts)
-    local LOAD_TOTAL = 30
-    local SEG = {
-        { t0=0.0,  t1=2.0,  p0=0,  p1=9  }, { t0=2.0,  t1=6.5,  p0=9,  p1=12 },
-        { t0=6.5,  t1=8.2,  p0=12, p1=27 }, { t0=8.2,  t1=10.5, p0=27, p1=33 },
-        { t0=10.5, t1=14.0, p0=33, p1=36 }, { t0=14.0, t1=15.6, p0=36, p1=55 },
-        { t0=15.6, t1=17.6, p0=55, p1=61 }, { t0=17.6, t1=21.0, p0=61, p1=64 },
-        { t0=21.0, t1=22.6, p0=64, p1=83 }, { t0=22.6, t1=24.6, p0=83, p1=89 },
-        { t0=24.6, t1=28.0, p0=89, p1=92 }, { t0=28.0, t1=29.5, p0=92, p1=99 },
-        { t0=29.5, t1=30.0, p0=99, p1=100 },
-    }
-    local function pctAt(t)
-        if t >= LOAD_TOTAL then return 100 end
-        for _, s in ipairs(SEG) do
-            if t <= s.t1 then
-                local a = (t - s.t0) / math.max(s.t1 - s.t0, 0.001)
-                a = math.clamp(a, 0, 1)
-                local e = a * a * (3 - 2 * a)
-                return s.p0 + (s.p1 - s.p0) * e
-            end
-        end
-        return 100
-    end
-    local steps = { "Loading core modules", "Loading interfaces", "Loading models", "Loading libraries", "Loading assets", "Calibrating", "Finalizing" }
-    local start = os.clock()
-    local lastStep = ""
-    while true do
-        local el = os.clock() - start
-        if el >= LOAD_TOTAL then break end
-        local pct = pctAt(el)
-        pctLabel.Text = string.format("%d%%", math.floor(pct))
-        progFill.Size = UDim2.new(pct / 100, 0, 1, 0)
-        local step = steps[math.clamp(math.floor(pct / 15) + 1, 1, #steps)]
-        if step ~= lastStep then lastStep = step; stepLbl.Text = step .. "..." end
-        task.wait(1 / 30)
-    end
-    pctLabel.Text = "100%"
-    progFill.Size = UDim2.new(1, 0, 1, 0)
-    task.wait(0.4)
-    loadingGui:Destroy()
-end
-
---════════════════════════════════════════════════════════════════
--- KEY VERIFICATION
+-- VERIFICACIÓN DE LLAVE
 --════════════════════════════════════════════════════════════════
 local function tryKey()
     if unlocked then return end
@@ -814,10 +747,16 @@ local function tryKey()
         statusLabel.TextColor3 = GRAY
         return
     end
+    
     local valid = false
-    for _, k in ipairs(VALID_KEYS) do
-        if string.lower(input) == string.lower(k) then valid = true; break end
+    for _, entry in ipairs(VALID_KEYS) do
+        if type(entry) == "table" and entry.key and string.lower(input) == string.lower(entry.key) then
+            valid = true; break
+        elseif type(entry) == "string" and string.lower(input) == string.lower(entry) then
+            valid = true; break
+        end
     end
+    
     if valid then
         unlocked = true
         keyInput:ReleaseFocus()
@@ -826,21 +765,29 @@ local function tryKey()
         verifyBtn.Text = "Verified"
         verifyGrad.Color = ColorSequence.new(GREEN, Color3.fromRGB(60, 190, 200))
         tween(inputStroke, 0.25, { Color = GREEN })
+        
         task.wait(0.6)
         keyView.Visible = false
-        -- Después de la llave → loading → luego menú
+        
+        -- Loading screen después de la llave
         runLoadingScreen()
+        
         -- Abrir menú automáticamente
         if not isOpen then open() end
         menuView.Visible = true
         tween(menuView, 0.35, { GroupTransparency = 0 }, EASE.Quad)
+        
+        -- Popups de lugar
+        if placeMode == "NORMAL" then
+            task.delay(1.2, function() showPopup("Trading Plaza Normal detected", true, "✓") end)
+        elseif placeMode == "PRO" then
+            task.delay(1.2, function() showPopup("Trading Plaza Pro detected (!!!)", true, "★") end)
+        end
     else
         statusLabel.Text = "Invalid key"
         statusLabel.TextColor3 = RED
         tween(inputStroke, 0.1, { Color = RED })
-        task.delay(0.7, function()
-            if not unlocked then tween(inputStroke, 0.3, { Color = STROKE_IDLE }) end
-        end)
+        task.delay(0.7, function() if not unlocked then tween(inputStroke, 0.3, { Color = STROKE_IDLE }) end end)
     end
 end
 
@@ -849,12 +796,10 @@ keyInput.FocusLost:Connect(function(enterPressed)
     if enterPressed then tryKey()
     elseif not unlocked then tween(inputStroke, 0.25, { Color = STROKE_IDLE }) end
 end)
-keyInput.Focused:Connect(function()
-    if not unlocked then tween(inputStroke, 0.2, { Color = CONFIG.ACCENT_A }) end
-end)
+keyInput.Focused:Connect(function() if not unlocked then tween(inputStroke, 0.2, { Color = CONFIG.ACCENT_A }) end end)
 
 --════════════════════════════════════════════════════════════════
--- OPEN / CLOSE (solo si está desbloqueado)
+-- OPEN / CLOSE
 --════════════════════════════════════════════════════════════════
 local pulse = 0
 local function menuSize()
@@ -912,7 +857,7 @@ function close()
 end
 
 --════════════════════════════════════════════════════════════════
--- MAIN LOOP (spring, blur, stats)
+-- MAIN LOOP
 --════════════════════════════════════════════════════════════════
 local blurCur = 0
 local lastLook
@@ -948,6 +893,7 @@ RunService.RenderStepped:Connect(function(rawDt)
     local rate = isOpen and 9 or (target > blurCur and 14 or 6)
     blurCur += (target - blurCur) * (1 - math.exp(-rate * dt))
     pulse *= math.exp(-5 * dt)
+    
     local size = math.clamp(blurCur + pulse, 0, 56)
     blur.Size = size
     blur.Enabled = size > 0.2
@@ -966,20 +912,7 @@ RunService.RenderStepped:Connect(function(rawDt)
     end
 end)
 
---════════════════════════════════════════════════════════════════
 -- INTRO
---════════════════════════════════════════════════════════════════
 task.delay(0.4, function()
     tween(orbScale, 0.7, { Scale = 1 }, EASE.Back)
 end)
-
--- Popup de detección de lugar (solo si no es TRADING_ONLY)
-if placeMode ~= "TRADING_ONLY" then
-    task.delay(1.8, function()
-        if placeMode == "NORMAL" then
-            showPopup("Trading Plaza Normal detected", true, "✓")
-        elseif placeMode == "PRO" then
-            showPopup("Trading Plaza Pro detected (!!!)", true, "★")
-        end
-    end)
-end
