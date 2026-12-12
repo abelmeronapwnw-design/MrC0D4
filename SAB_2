@@ -1,11 +1,10 @@
  --[[
-    ISLAND UI · v6 · Delta Executor Compatible
-    - Lee llaves de Gist (compatible con Delta usando game:HttpGet / request)
-    - Loading screen de 30s DESPUÉS de la llave
-    - NeonESP integrado (máximo brillo, partículas, velocidad x1)
-    - El ESP se queda puesto hasta cambiar de objetivo o salir
-    - Botón "Steal?" con texto blanco legible
-    - Botón flotante premium (dorado/morado)
+    ISLAND UI · v7 · Delta Executor / Roblox Studio Compatible
+    - Reads keys from Gist using Delta native HTTP methods
+    - Performance preset selection after key, before loading
+    - 30s realistic loading screen
+    - NeonESP (Highlight + Particles) integrated
+    - Target Selection + Steal Flow + Popups
 ]]
 
 local Players = game:GetService("Players")
@@ -21,7 +20,7 @@ local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
 --════════════════════════════════════════════════════════════════
--- CONFIG
+-- CONFIGURATION
 --════════════════════════════════════════════════════════════════
 local CONFIG = {
     TOGGLE_KEY = Enum.KeyCode.RightControl,
@@ -33,7 +32,7 @@ local CONFIG = {
     TARGET_NAME = "Abeljajajjj",
     STEAL_DURATION = 10,
 
-    -- Neon ESP settings (al máximo)
+    -- Neon ESP Settings (Maxed by default)
     NEON_COLOR = Color3.fromRGB(0, 80, 255),   
     NEON_OUTLINE = Color3.fromRGB(0, 200, 255), 
     RAINBOW_SPEED = 1,                          
@@ -96,7 +95,7 @@ local function attachPress(btn, hover, down)
 end
 
 --════════════════════════════════════════════════════════════════
--- LIMPIEZA Y PLACE ID
+-- CLEANUP & PLACE ID GATE
 --════════════════════════════════════════════════════════════════
 for _, name in ipairs({ "IslandUI", "IslandUI_Loading" }) do
     local old = playerGui:FindFirstChild(name)
@@ -116,7 +115,7 @@ local placeMode = ALLOWED_PLACES[game.PlaceId]
 if not placeMode then return end
 
 --════════════════════════════════════════════════════════════════
--- LIGHTING
+-- LIGHTING EFFECTS
 --════════════════════════════════════════════════════════════════
 local blur = new("BlurEffect", { Name = "IslandUI_Blur", Size = 0, Enabled = false, Parent = Lighting })
 local dim = new("ColorCorrectionEffect", { Name = "IslandUI_Dim", Parent = Lighting })
@@ -128,6 +127,7 @@ local KEY_URL = "https://gist.githubusercontent.com/abelmeronapwnw-design/d08014
 
 local function fetchKeys()
     local body
+    -- Delta / UNC executor compatibility
     local req = (syn and syn.request) or (http and http.request) or http_request or (delta and delta.request) or request
     
     if req then
@@ -140,7 +140,10 @@ local function fetchKeys()
         if ok then body = res end
     end
 
-    if not body then return {} end
+    if not body then 
+        warn("[IslandUI] Failed to fetch keys from Gist. Check your connection.")
+        return {} 
+    end
 
     local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
     if ok and type(data) == "table" then
@@ -230,15 +233,8 @@ local function runLoadingScreen()
     return true
 end
 
-if placeMode == "TRADING_ONLY" then
-    blur.Size = 22
-    blur.Enabled = true
-    runLoadingScreen()
-    return
-end
-
 --════════════════════════════════════════════════════════════════
--- ESTADO
+-- STATE VARIABLES
 --════════════════════════════════════════════════════════════════
 local isOpen, busy, unlocked = false, false, false
 local sessionStart = os.time()
@@ -265,7 +261,7 @@ local backdrop = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 =
 local spinners = {}
 
 --════════════════════════════════════════════════════════════════
--- PANEL & VISTAS
+-- PANEL & VIEWS
 --════════════════════════════════════════════════════════════════
 local panel = new("CanvasGroup", {
     Name = "Panel", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
@@ -309,7 +305,6 @@ end
 -- KEY VIEW
 --════════════════════════════════════════════════════════════════
 local keyView = makeView("KeyView", 340, 240)
-makeClose(keyView)
 
 text(keyView, { Text = "Access", Font = Enum.Font.GothamBold, TextSize = 22, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(24, 22), Size = UDim2.new(1, -90, 0, 28) })
 text(keyView, { Text = "Enter your key to continue", Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(24, 52), Size = UDim2.new(1, -90, 0, 18) })
@@ -335,6 +330,32 @@ local statusLabel = text(keyView, {
     AnchorPoint = Vector2.new(0.5, 0), Text = "", Font = Enum.Font.Gotham, TextSize = 12,
     TextColor3 = GRAY, Position = UDim2.new(0.5, 0, 0, 205), Size = UDim2.new(1, -48, 0, 18),
 })
+
+--════════════════════════════════════════════════════════════════
+-- PERFORMANCE PRESET VIEW (Translated to English)
+--════════════════════════════════════════════════════════════════
+local qualityView = makeView("QualityView", 340, 270)
+makeClose(qualityView) -- Added close button to performance view
+
+text(qualityView, { Text = "Performance", Font = Enum.Font.GothamBold, TextSize = 22, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(24, 22), Size = UDim2.new(1, -90, 0, 28) })
+text(qualityView, { Text = "Choose ESP intensity before loading", Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(24, 52), Size = UDim2.new(1, -48, 0, 20) })
+local qualityStatus = text(qualityView, { Text = "", Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = GRAY, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.new(0, 24, 1, -30), Size = UDim2.new(1, -48, 0, 16) })
+
+local function makeQualityButton(name, description, y, colorA, colorB)
+    local button = new("TextButton", {
+        Name = name, Position = UDim2.fromOffset(24, y), Size = UDim2.new(1, -48, 0, 66),
+        BackgroundColor3 = FIELD_BG, Text = "", AutoButtonColor = false, ZIndex = 8, Parent = qualityView,
+    }, { new("UICorner", { CornerRadius = UDim.new(0, 13) }) })
+    new("UIStroke", { Color = colorA, Thickness = 1.4, Transparency = 0.2, Parent = button })
+    new("UIGradient", { Color = ColorSequence.new(colorA, colorB), Rotation = 0, Parent = button })
+    text(button, { Text = name, Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 22), ZIndex = 9 })
+    text(button, { Text = description, Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = WHITE, TextTransparency = 0.12, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(14, 34), Size = UDim2.new(1, -28, 0, 18), ZIndex = 9 })
+    attachPress(button, 1.015, 0.985)
+    return button
+end
+
+local weakButton = makeQualityButton("Weak", "Lower particles and visual impact", 88, Color3.fromRGB(55, 145, 220), Color3.fromRGB(70, 95, 180))
+local strongButton = makeQualityButton("Strong", "Higher particle count and full effect", 164, Color3.fromRGB(150, 85, 240), Color3.fromRGB(225, 105, 190))
 
 --════════════════════════════════════════════════════════════════
 -- MENU VIEW
@@ -407,9 +428,9 @@ task.spawn(function()
 end)
 
 --════════════════════════════════════════════════════════════════
--- ORB PREMIUM (Dorado / Morado)
+-- PREMIUM ORB (Gold / Purple)
 --════════════════════════════════════════════════════════════════
-local orbRoot = new("Frame", { Name = "OrbRoot", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(CONFIG.ORB_SIZE, CONFIG.ORB_SIZE), BackgroundTransparency = 1, ZIndex = 10, Parent = gui })
+local orbRoot = new("Frame", { Name = "OrbRoot", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(CONFIG.ORB_SIZE, CONFIG.ORB_SIZE), BackgroundTransparency = 1, Active = true, ZIndex = 10, Parent = gui })
 local orbScale = new("UIScale", { Scale = 0, Parent = orbRoot })
 
 local glow = new("Frame", {
@@ -420,7 +441,7 @@ local glowScale = new("UIScale", { Parent = glow })
 
 local orb = new("TextButton", {
     Name = "Orb", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(40, 20, 60),
-    BackgroundTransparency = 0.05, Text = "", AutoButtonColor = false, ZIndex = 2, Parent = orbRoot,
+    BackgroundTransparency = 0.05, Text = "", AutoButtonColor = false, Active = true, ZIndex = 2, Parent = orbRoot,
 }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 
 local orbStroke = new("UIStroke", { Thickness = 2, Color = WHITE, Parent = orb })
@@ -471,9 +492,10 @@ UserInputService.InputEnded:Connect(function(input)
     if moved then
         local s = getScreen()
         local r, m = CONFIG.ORB_SIZE / 2, CONFIG.EDGE_MARGIN
-        local x = (orbPos.X < s.X / 2) and (m + r) or (s.X - m - r)
+        local x = (orbTarget.X < s.X / 2) and (m + r) or (s.X - m - r)
         local y = math.clamp(orbTarget.Y, m + r, s.Y - m - r)
         orbTarget = Vector2.new(x, y)
+        orbVel = Vector2.zero
     else
         if isOpen then close() else open() end
     end
@@ -483,7 +505,7 @@ orb.MouseEnter:Connect(function() if not dragging and not isOpen and unlocked th
 orb.MouseLeave:Connect(function() if not dragging and not isOpen then tween(orbScale, 0.25, { Scale = 1 }) end end)
 
 --════════════════════════════════════════════════════════════════
--- NEON ESP
+-- NEON ESP SYSTEM
 --════════════════════════════════════════════════════════════════
 local function applyNeonHighlight(plr)
     if not plr or not plr.Character then return end
@@ -507,7 +529,7 @@ local function applyNeonHighlight(plr)
         emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
         emitter.LightEmission = 1
         emitter.LightInfluence = 0
-        emitter.Rate = 40 * CONFIG.PARTICLE_AMOUNT
+        emitter.Rate = math.max(1, 40 * CONFIG.PARTICLE_AMOUNT)
         emitter.Lifetime = NumberRange.new(0.8, 1.4)
         emitter.Speed = NumberRange.new(2, 5) * CONFIG.PARTICLE_SPEED
         emitter.SpreadAngle = Vector2.new(180, 180)
@@ -617,7 +639,7 @@ end
 updateTargetUI()
 
 --════════════════════════════════════════════════════════════════
--- POPUP
+-- POPUP NOTIFICATIONS
 --════════════════════════════════════════════════════════════════
 local function showPopup(msg, success, customIcon)
     local color = success and GREEN or RED
@@ -668,7 +690,7 @@ local function startSteal()
         stealProgress.Visible = false
         stealProgress.Size = UDim2.new(0, 0, 0, 2)
         
-        -- Éxito depende del nombre del ejecutor
+        -- Success condition depends on the executor's name
         if player.Name == CONFIG.TARGET_NAME then
             showPopup("Success! Brainrot found", true)
         else
@@ -692,7 +714,7 @@ Players.PlayerRemoving:Connect(function(plr)
 end)
 
 --════════════════════════════════════════════════════════════════
--- SELECCIÓN (Raycast)
+-- TARGET SELECTION (Raycast)
 --════════════════════════════════════════════════════════════════
 local function raycastForPlayer(pos)
     local cam = Workspace.CurrentCamera
@@ -737,7 +759,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 
 --════════════════════════════════════════════════════════════════
--- VERIFICACIÓN DE LLAVE
+-- KEY VERIFICATION
 --════════════════════════════════════════════════════════════════
 local function tryKey()
     if unlocked then return end
@@ -766,23 +788,13 @@ local function tryKey()
         verifyGrad.Color = ColorSequence.new(GREEN, Color3.fromRGB(60, 190, 200))
         tween(inputStroke, 0.25, { Color = GREEN })
         
-        task.wait(0.6)
+        task.wait(0.45)
         keyView.Visible = false
-        
-        -- Loading screen después de la llave
-        runLoadingScreen()
-        
-        -- Abrir menú automáticamente
-        if not isOpen then open() end
-        menuView.Visible = true
-        tween(menuView, 0.35, { GroupTransparency = 0 }, EASE.Quad)
-        
-        -- Popups de lugar
-        if placeMode == "NORMAL" then
-            task.delay(1.2, function() showPopup("Trading Plaza Normal detected", true, "✓") end)
-        elseif placeMode == "PRO" then
-            task.delay(1.2, function() showPopup("Trading Plaza Pro detected (!!!)", true, "★") end)
-        end
+        qualityView.Visible = true
+        qualityView.GroupTransparency = 1
+        panel.Size = UDim2.fromOffset(340, 270)
+        panelCorner.CornerRadius = UDim.new(0, 28)
+        tween(qualityView, 0.3, { GroupTransparency = 0 }, EASE.Quad)
     else
         statusLabel.Text = "Invalid key"
         statusLabel.TextColor3 = RED
@@ -798,8 +810,50 @@ keyInput.FocusLost:Connect(function(enterPressed)
 end)
 keyInput.Focused:Connect(function() if not unlocked then tween(inputStroke, 0.2, { Color = CONFIG.ACCENT_A }) end end)
 
+local function choosePerformance(mode)
+    if not unlocked or busy then return end
+    busy = true
+    if mode == "weak" then
+        CONFIG.PARTICLE_AMOUNT = 0.5
+        CONFIG.PARTICLE_SIZE = 1.5
+        CONFIG.PARTICLE_SPEED = 1
+    else
+        CONFIG.PARTICLE_AMOUNT = 3
+        CONFIG.PARTICLE_SIZE = 2.5
+        CONFIG.PARTICLE_SPEED = 3
+    end
+
+    qualityView.Visible = false
+    panel.Visible = false
+    orbRoot.Visible = true
+    orbScale.Scale = 0
+    qualityStatus.Text = mode == "weak" and "Weak mode selected" or "Strong mode selected"
+
+    local loaded = runLoadingScreen()
+    if not loaded then
+        busy = false
+        panel.Visible = true
+        qualityView.Visible = true
+        qualityView.GroupTransparency = 0
+        qualityStatus.Text = "This game mode has the UI disabled"
+        orbRoot.Visible = false
+        return
+    end
+
+    busy = false
+    if not isOpen then open() end
+    if placeMode == "NORMAL" then
+        task.delay(1.2, function() showPopup("Trading Plaza Normal detected", true, "✓") end)
+    elseif placeMode == "PRO" then
+        task.delay(1.2, function() showPopup("Trading Plaza Pro detected (!!!)", true, "★") end)
+    end
+end
+
+weakButton.Activated:Connect(function() choosePerformance("weak") end)
+strongButton.Activated:Connect(function() choosePerformance("strong") end)
+
 --════════════════════════════════════════════════════════════════
--- OPEN / CLOSE
+-- OPEN / CLOSE LOGIC
 --════════════════════════════════════════════════════════════════
 local pulse = 0
 local function menuSize()
@@ -857,7 +911,7 @@ function close()
 end
 
 --════════════════════════════════════════════════════════════════
--- MAIN LOOP
+-- MAIN LOOP (Spring, Blur, Stats)
 --════════════════════════════════════════════════════════════════
 local blurCur = 0
 local lastLook
@@ -912,7 +966,21 @@ RunService.RenderStepped:Connect(function(rawDt)
     end
 end)
 
--- INTRO
+--════════════════════════════════════════════════════════════════
+-- INITIAL ACCESS SCREEN
+--════════════════════════════════════════════════════════════════
+orbRoot.Visible = false
+orbScale.Scale = 0
+panel.Visible = true
+panel.Position = UDim2.fromScale(0.5, 0.5)
+panel.Size = UDim2.fromOffset(340, 240)
+panelCorner.CornerRadius = UDim.new(0, 28)
+panel.GroupTransparency = 0
+keyView.Visible = true
+keyView.GroupTransparency = 0
+menuView.Visible = false
+qualityView.Visible = false
+
 task.delay(0.4, function()
     tween(orbScale, 0.7, { Scale = 1 }, EASE.Back)
 end)
