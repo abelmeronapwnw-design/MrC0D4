@@ -18,7 +18,10 @@ local chassisFolder = ReplicatedStorage:FindFirstChild("Modules")
 local Smash = chassisFolder
     and chassisFolder:FindFirstChild("Remotes")
     and chassisFolder.Remotes:FindFirstChild("Smash")
-
+pcall(function()
+    if not isfolder("logs") then makefolder("logs") end
+end)
+local ARCHIVO_LOG = "logs/car_tp.txt"
 local logs = {}
 local logLabel, statusLabel, searchBox, listFrame, targetLbl
 local busy = false
