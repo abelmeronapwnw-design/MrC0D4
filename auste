@@ -31,6 +31,10 @@ local AUTO_SMASH = false
 local function log(t)
     table.insert(logs, ("[%s] %s"):format(os.date("%H:%M:%S"), tostring(t)))
     if #logs > 150 then table.remove(logs, 1) end
+    local texto = table.concat(logs, "\n")
+    pcall(function()
+        writefile(ARCHIVO_LOG, texto)
+    end)
     if logLabel then
         local startIdx = math.max(1, #logs - 12)
         local disp = {}
