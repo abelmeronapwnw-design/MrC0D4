@@ -1,25 +1,44 @@
--- ==== LAB TP V16: DELTA FUNCIONAL ====
-print("[LAB TP v16] Iniciando...")
+ -- ==== LAB TP V16: DELTA FUNCIONAL (FIX v16.1) ====
+print("[LAB TP v16.1] Iniciando...")
+
+-- 1) Esperar a que el juego esté cargado (Delta inyecta antes a veces)
+if not game:IsLoaded() then
+    print("[LAB TP] Esperando game.Loaded...")
+    game.Loaded:Wait()
+end
+task.wait(0.3)
 
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local UIS = game:GetService("UserInputService")
 local Run = game:GetService("RunService")
-local LP = Players.LocalPlayer
 
--- Filesystem
+-- 2) Esperar a que LocalPlayer exista (Delta movil puede inyectar antes)
+local LP = Players.LocalPlayer
+if not LP then
+    print("[LAB TP] Esperando LocalPlayer...")
+    Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+    LP = Players.LocalPlayer
+end
+if not LP then
+    error("[LAB TP] LocalPlayer no disponible tras espera")
+end
+print("[LAB TP] LP =", LP.Name)
+
+-- Filesystem (Delta soporta isfolder/makefolder/writefile)
 pcall(function()
     if isfolder and not isfolder("logs") and makefolder then
         makefolder("logs")
     end
 end)
 
--- Cargar Ragdoll
+-- 3) Cargar Ragdoll SIN bloquear (FindFirstChild en vez de WaitForChild con timeout)
 local Ragdoll, Knock = nil, nil
+print("[LAB TP] Buscando Ragdoll...")
 pcall(function()
-    local mods = RS:WaitForChild("Modules", 10)
+    local mods = RS:FindFirstChild("Modules")
     if mods then
-        local rag = mods:WaitForChild("Ragdoll", 10)
+        local rag = mods:FindFirstChild("Ragdoll")
         if rag then
             Ragdoll = require(rag)
             if Ragdoll and Ragdoll.Remote then
@@ -132,9 +151,9 @@ local function doSmoothTP(dest, label, knockId)
     local h = c:FindFirstChildOfClass("Humanoid")
     local hrp = c:FindFirstChild("HumanoidRootPart")
     if not (h and hrp) then log("TP FALLIDO: sin HRP/Humanoid") return false end
-    
+
     log(("=== SMOOTH TP %s === dest=%s"):format(label, tostring(dest)))
-    
+
     local cf = CFrame.new(dest)
     pcall(function()
         c:PivotTo(cf)
@@ -142,7 +161,7 @@ local function doSmoothTP(dest, label, knockId)
         hrp.AssemblyLinearVelocity = Vector3.zero
         hrp.AssemblyAngularVelocity = Vector3.zero
     end)
-    
+
     task.wait(0.05)
     local rp = RaycastParams.new()
     rp.FilterType = Enum.RaycastFilterType.Exclude
@@ -154,20 +173,20 @@ local function doSmoothTP(dest, label, knockId)
         finalPos = Vector3.new(dest.X, hit.Position.Y + (h.HipHeight or 2) + hrp.Size.Y / 2, dest.Z)
         pcall(function() hrp.CFrame = CFrame.new(finalPos) end)
     end
-    
+
     for _, p in ipairs(c:GetChildren()) do
         if p:IsA("BasePart") and not p.Anchored then
             p.AssemblyLinearVelocity = Vector3.zero
             p.AssemblyAngularVelocity = Vector3.zero
         end
     end
-    
+
     pcall(function() h:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-    
+
     if knockId and Knock then
         pcall(function() Knock:FireServer(knockId) end)
     end
-    
+
     log(("   Final Pos=%s"):format(tostring(hrp.Position)))
     return true
 end
@@ -179,13 +198,13 @@ local function doLockedTP(dest, label, knockId)
     local h = c:FindFirstChildOfClass("Humanoid")
     local hrp = c:FindFirstChild("HumanoidRootPart")
     if not (h and hrp) then return false end
-    
+
     log(("=== LOCKED TP %s === dest=%s"):format(label, tostring(dest)))
-    
+
     local cf = CFrame.new(dest)
     local wasAnchored = hrp.Anchored
     pcall(function() hrp.Anchored = true end)
-    
+
     local frames = math.floor(LOCK_DURATION * 60)
     for i = 1, frames do
         if not (c.Parent and hrp.Parent and h.Parent) then break end
@@ -197,14 +216,14 @@ local function doLockedTP(dest, label, knockId)
         end)
         Run.Heartbeat:Wait()
     end
-    
+
     pcall(function() hrp.Anchored = wasAnchored end)
-    
+
     if Ragdoll and Ragdoll.Rejoin then
         pcall(function() Ragdoll.Rejoin(c) end)
     end
     task.wait(0.03)
-    
+
     local rp = RaycastParams.new()
     rp.FilterType = Enum.RaycastFilterType.Exclude
     rp.FilterDescendantsInstances = {c}
@@ -215,20 +234,20 @@ local function doLockedTP(dest, label, knockId)
         finalPos = Vector3.new(dest.X, hit.Position.Y + (h.HipHeight or 2) + hrp.Size.Y / 2, dest.Z)
     end
     pcall(function() hrp.CFrame = CFrame.new(finalPos) end)
-    
+
     for _, p in ipairs(c:GetChildren()) do
         if p:IsA("BasePart") and not p.Anchored then
             p.AssemblyLinearVelocity = Vector3.zero
             p.AssemblyAngularVelocity = Vector3.zero
         end
     end
-    
+
     pcall(function() h:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-    
+
     if knockId and Knock then
         pcall(function() Knock:FireServer(knockId) end)
     end
-    
+
     log(("   Final Pos=%s"):format(tostring(hrp.Position)))
     return true
 end
@@ -248,12 +267,12 @@ local function autoTPAfterKnock(id)
     if not c then return end
     local hrp = c:FindFirstChild("HumanoidRootPart")
     if not hrp then return end
-    
+
     if TP_MODE == "delta" then
         doTP(hrp.Position + Vector3.new(0, 20, -500), "AUTO_DELTA_+500", id)
         return
     end
-    
+
     local pl = resolveSelected()
     if not pl then
         local others = {}
@@ -273,13 +292,13 @@ local function autoTPAfterKnock(id)
             return
         end
     end
-    
+
     local pos, origen = getTargetPos(pl)
     if not pos then
         log(("AUTO-TP: %s sin posicion"):format(pl.Name))
         return
     end
-    
+
     log(("AUTO-TP -> %s | origen=%s"):format(pl.Name, origen))
     doTP(pos + TP_OFFSET, "AUTO_" .. pl.Name, id)
 end
@@ -309,20 +328,20 @@ local function refreshList()
     for _, ch in ipairs(listFrame:GetChildren()) do
         if ch:IsA("TextButton") then ch:Destroy() end
     end
-    
+
     local filtro = cleanInput(searchBox and searchBox.Text or "")
     local list = {}
     for _, pl in ipairs(Players:GetPlayers()) do
         if pl ~= LP then table.insert(list, pl) end
     end
-    
+
     table.sort(list, function(a, b)
         local am = (filtro ~= "" and (a.Name:lower():find(filtro,1,true) or a.DisplayName:lower():find(filtro,1,true))) and 0 or 1
         local bm = (filtro ~= "" and (b.Name:lower():find(filtro,1,true) or b.DisplayName:lower():find(filtro,1,true))) and 0 or 1
         if am ~= bm then return am < bm end
         return a.Name:lower() < b.Name:lower()
     end)
-    
+
     local y = 0
     for _, pl in ipairs(list) do
         local coincide = filtro == "" or pl.Name:lower():find(filtro,1,true) or pl.DisplayName:lower():find(filtro,1,true)
@@ -345,9 +364,9 @@ local function refreshList()
             y = y + 30
         end
     end
-    
+
     listFrame.CanvasSize = UDim2.new(0,0,0, math.max(y,10))
-    
+
     if targetLabel then
         local cur = resolveSelected()
         if cur then
@@ -366,7 +385,7 @@ local function bindChar(c)
     for _, conn in ipairs(charConns) do pcall(function() conn:Disconnect() end) end
     charConns = {}
     currentChar = c
-    
+
     local h = c:FindFirstChildOfClass("Humanoid")
     if h then
         table.insert(charConns, h.StateChanged:Connect(function(old, new)
@@ -376,7 +395,7 @@ local function bindChar(c)
             ))
         end))
     end
-    
+
     log("Bind: " .. c.Name)
 end
 
@@ -386,8 +405,13 @@ local function ensureBind()
     end
 end
 
--- UI
-local old = LP.PlayerGui:FindFirstChild("LabTPGUI16")
+-- UI (esperar PlayerGui por si acaso)
+local playerGui = LP:WaitForChild("PlayerGui", 5)
+if not playerGui then
+    error("[LAB TP] PlayerGui no disponible")
+end
+
+local old = playerGui:FindFirstChild("LabTPGUI16")
 if old then old:Destroy() end
 
 local gui = Instance.new("ScreenGui")
@@ -395,7 +419,7 @@ gui.Name = "LabTPGUI16"
 gui.ResetOnSpawn = false
 gui.DisplayOrder = 999999
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.Parent = LP:WaitForChild("PlayerGui")
+gui.Parent = playerGui
 
 local toggle = Instance.new("TextButton")
 toggle.Size = UDim2.new(0,50,0,50)
@@ -449,7 +473,7 @@ hLabel.BackgroundTransparency = 1
 hLabel.TextColor3 = Color3.new(1,1,1)
 hLabel.TextScaled = true
 hLabel.Font = Enum.Font.GothamBold
-hLabel.Text = "LAB TP v16 (Delta) | Ragdoll: " .. (Ragdoll and "OK" or "NO")
+hLabel.Text = "LAB TP v16.1 (Delta) | Ragdoll: " .. (Ragdoll and "OK" or "NO")
 hLabel.ZIndex = 4
 hLabel.Parent = header
 
@@ -628,7 +652,7 @@ task.spawn(function()
         task.wait(0.4)
         pcall(function()
             ensureBind()
-            if not gui.Parent then gui.Parent = LP:WaitForChild("PlayerGui") end
+            if not gui.Parent and playerGui then gui.Parent = playerGui end
         end)
     end
 end)
@@ -670,5 +694,5 @@ end)
 
 ensureBind()
 refreshList()
-log("Lab TP v16 iniciado | LOCK=OFF (sin anclaje) | Ragdoll=" .. tostring(Ragdoll ~= nil))
-print("[LAB TP v16] Cargado. Click en boton azul TP")
+log("Lab TP v16.1 iniciado | LOCK=OFF | Ragdoll=" .. tostring(Ragdoll ~= nil))
+print("[LAB TP v16.1] Cargado. Click en boton azul TP")
