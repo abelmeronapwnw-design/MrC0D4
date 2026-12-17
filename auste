@@ -1,0 +1,674 @@
+-- ==== LAB TP V16: DELTA FUNCIONAL ====
+print("[LAB TP v16] Iniciando...")
+
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local UIS = game:GetService("UserInputService")
+local Run = game:GetService("RunService")
+local LP = Players.LocalPlayer
+
+-- Filesystem
+pcall(function()
+    if isfolder and not isfolder("logs") and makefolder then
+        makefolder("logs")
+    end
+end)
+
+-- Cargar Ragdoll
+local Ragdoll, Knock = nil, nil
+pcall(function()
+    local mods = RS:WaitForChild("Modules", 10)
+    if mods then
+        local rag = mods:WaitForChild("Ragdoll", 10)
+        if rag then
+            Ragdoll = require(rag)
+            if Ragdoll and Ragdoll.Remote then
+                Knock = Ragdoll.Remote
+            end
+        end
+    end
+end)
+print("[LAB TP] Ragdoll=" .. tostring(Ragdoll ~= nil) .. " Knock=" .. tostring(Knock ~= nil))
+
+-- Estado
+local logs = {}
+local logBox, searchBox, listFrame, targetLabel, statusLabel
+local autoBtn, modeBtn, lockBtn
+local selectedPlayer, selectedName = nil, ""
+local trackedPos = {}
+local currentChar, charConns = nil, {}
+local lastKnockId = nil
+
+-- Config
+local AUTO_TP = true
+local TP_MODE = "target"
+local POSITION_LOCK = false
+local LOCK_DURATION = 0.4
+local TP_OFFSET = Vector3.new(0, 4, 0)
+
+-- Log
+local function log(t)
+    local msg = ("[%s] %s"):format(os.date("%H:%M:%S"), tostring(t))
+    table.insert(logs, msg)
+    if #logs > 800 then table.remove(logs, 1) end
+    pcall(function()
+        if writefile then writefile("logs/tp_v16.txt", table.concat(logs, "\n")) end
+    end)
+    print("[LAB] " .. tostring(t))
+end
+
+-- Tracking
+task.spawn(function()
+    while true do
+        task.wait(0.25)
+        pcall(function()
+            for _, pl in ipairs(Players:GetPlayers()) do
+                if pl ~= LP and pl.Character then
+                    local hrp = pl.Character:FindFirstChild("HumanoidRootPart")
+                    if hrp and hrp:IsA("BasePart") then
+                        trackedPos[pl.UserId] = hrp.Position
+                    end
+                end
+            end
+        end)
+    end
+end)
+
+-- GetTargetPos
+local function getTargetPos(pl)
+    if not pl then return nil, "sin jugador" end
+    local c = pl.Character
+    if c then
+        local hrp = c:FindFirstChild("HumanoidRootPart")
+        if hrp and hrp:IsA("BasePart") then return hrp.Position, "live" end
+        for _, n in ipairs({"UpperTorso", "LowerTorso", "Torso", "Head"}) do
+            local p = c:FindFirstChild(n)
+            if p and p:IsA("BasePart") then return p.Position, n end
+        end
+    end
+    if trackedPos[pl.UserId] then return trackedPos[pl.UserId], "cache" end
+    return nil, "sin datos"
+end
+
+-- ResolveSelected
+local function resolveSelected()
+    if selectedPlayer and selectedPlayer.Parent then return selectedPlayer end
+    if selectedName ~= "" then
+        local pl = findPlayer and findPlayer(selectedName)
+        if pl then selectedPlayer = pl return pl end
+    end
+    return nil
+end
+
+-- CleanInput
+local function cleanInput(t)
+    if not t then return "" end
+    local s = t:gsub("^%s+", ""):gsub("%s+$", ""):lower()
+    s = s:gsub("^tp%s+", ""):gsub("^to%s+", ""):gsub("^goto%s+", ""):gsub("^@", "")
+    return s:gsub("%s+$", "")
+end
+
+-- FindPlayer
+findPlayer = function(input)
+    local target = cleanInput(input)
+    if target == "" then return nil end
+    for _, pl in ipairs(Players:GetPlayers()) do
+        if pl ~= LP and (pl.Name:lower() == target or pl.DisplayName:lower() == target) then
+            return pl
+        end
+    end
+    for _, pl in ipairs(Players:GetPlayers()) do
+        if pl ~= LP and (pl.Name:lower():find(target, 1, true) or pl.DisplayName:lower():find(target, 1, true)) then
+            return pl
+        end
+    end
+    return nil
+end
+
+-- TP Suave (sin anclaje)
+local function doSmoothTP(dest, label, knockId)
+    local c = LP.Character
+    if not c then log("TP FALLIDO: sin character") return false end
+    local h = c:FindFirstChildOfClass("Humanoid")
+    local hrp = c:FindFirstChild("HumanoidRootPart")
+    if not (h and hrp) then log("TP FALLIDO: sin HRP/Humanoid") return false end
+    
+    log(("=== SMOOTH TP %s === dest=%s"):format(label, tostring(dest)))
+    
+    local cf = CFrame.new(dest)
+    pcall(function()
+        c:PivotTo(cf)
+        hrp.CFrame = cf
+        hrp.AssemblyLinearVelocity = Vector3.zero
+        hrp.AssemblyAngularVelocity = Vector3.zero
+    end)
+    
+    task.wait(0.05)
+    local rp = RaycastParams.new()
+    rp.FilterType = Enum.RaycastFilterType.Exclude
+    rp.FilterDescendantsInstances = {c}
+    rp.RespectCanCollide = true
+    local hit = workspace:Raycast(dest + Vector3.new(0, 5, 0), Vector3.new(0, -200, 0), rp)
+    local finalPos = dest
+    if hit then
+        finalPos = Vector3.new(dest.X, hit.Position.Y + (h.HipHeight or 2) + hrp.Size.Y / 2, dest.Z)
+        pcall(function() hrp.CFrame = CFrame.new(finalPos) end)
+    end
+    
+    for _, p in ipairs(c:GetChildren()) do
+        if p:IsA("BasePart") and not p.Anchored then
+            p.AssemblyLinearVelocity = Vector3.zero
+            p.AssemblyAngularVelocity = Vector3.zero
+        end
+    end
+    
+    pcall(function() h:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+    
+    if knockId and Knock then
+        pcall(function() Knock:FireServer(knockId) end)
+    end
+    
+    log(("   Final Pos=%s"):format(tostring(hrp.Position)))
+    return true
+end
+
+-- TP con Lock (opcional)
+local function doLockedTP(dest, label, knockId)
+    local c = LP.Character
+    if not c then return false end
+    local h = c:FindFirstChildOfClass("Humanoid")
+    local hrp = c:FindFirstChild("HumanoidRootPart")
+    if not (h and hrp) then return false end
+    
+    log(("=== LOCKED TP %s === dest=%s"):format(label, tostring(dest)))
+    
+    local cf = CFrame.new(dest)
+    local wasAnchored = hrp.Anchored
+    pcall(function() hrp.Anchored = true end)
+    
+    local frames = math.floor(LOCK_DURATION * 60)
+    for i = 1, frames do
+        if not (c.Parent and hrp.Parent and h.Parent) then break end
+        pcall(function()
+            c:PivotTo(cf)
+            hrp.CFrame = cf
+            hrp.AssemblyLinearVelocity = Vector3.zero
+            hrp.AssemblyAngularVelocity = Vector3.zero
+        end)
+        Run.Heartbeat:Wait()
+    end
+    
+    pcall(function() hrp.Anchored = wasAnchored end)
+    
+    if Ragdoll and Ragdoll.Rejoin then
+        pcall(function() Ragdoll.Rejoin(c) end)
+    end
+    task.wait(0.03)
+    
+    local rp = RaycastParams.new()
+    rp.FilterType = Enum.RaycastFilterType.Exclude
+    rp.FilterDescendantsInstances = {c}
+    rp.RespectCanCollide = true
+    local hit = workspace:Raycast(dest + Vector3.new(0, 5, 0), Vector3.new(0, -200, 0), rp)
+    local finalPos = dest
+    if hit then
+        finalPos = Vector3.new(dest.X, hit.Position.Y + (h.HipHeight or 2) + hrp.Size.Y / 2, dest.Z)
+    end
+    pcall(function() hrp.CFrame = CFrame.new(finalPos) end)
+    
+    for _, p in ipairs(c:GetChildren()) do
+        if p:IsA("BasePart") and not p.Anchored then
+            p.AssemblyLinearVelocity = Vector3.zero
+            p.AssemblyAngularVelocity = Vector3.zero
+        end
+    end
+    
+    pcall(function() h:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+    
+    if knockId and Knock then
+        pcall(function() Knock:FireServer(knockId) end)
+    end
+    
+    log(("   Final Pos=%s"):format(tostring(hrp.Position)))
+    return true
+end
+
+-- doTP
+local function doTP(dest, label, knockId)
+    if POSITION_LOCK then
+        return doLockedTP(dest, label, knockId)
+    else
+        return doSmoothTP(dest, label, knockId)
+    end
+end
+
+-- AutoTP
+local function autoTPAfterKnock(id)
+    local c = LP.Character
+    if not c then return end
+    local hrp = c:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    
+    if TP_MODE == "delta" then
+        doTP(hrp.Position + Vector3.new(0, 20, -500), "AUTO_DELTA_+500", id)
+        return
+    end
+    
+    local pl = resolveSelected()
+    if not pl then
+        local others = {}
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= LP then table.insert(others, p) end
+        end
+        if #others == 1 then
+            selectedPlayer = others[1]
+            selectedName = others[1].Name
+            pl = selectedPlayer
+            log("AUTO-TP: auto-seleccionado: " .. pl.Name)
+        elseif #others == 0 then
+            log("AUTO-TP: no hay otros jugadores")
+            return
+        else
+            log(("AUTO-TP: sin target (hay %d jugadores)"):format(#others))
+            return
+        end
+    end
+    
+    local pos, origen = getTargetPos(pl)
+    if not pos then
+        log(("AUTO-TP: %s sin posicion"):format(pl.Name))
+        return
+    end
+    
+    log(("AUTO-TP -> %s | origen=%s"):format(pl.Name, origen))
+    doTP(pos + TP_OFFSET, "AUTO_" .. pl.Name, id)
+end
+
+-- Knock event
+if Knock then
+    pcall(function()
+        Knock.OnClientEvent:Connect(function(id, vel, ang)
+            lastKnockId = id
+            log(("KNOCK id=%s"):format(tostring(id)))
+            if AUTO_TP then
+                task.spawn(function()
+                    task.wait(0.1)
+                    autoTPAfterKnock(id)
+                end)
+            end
+        end)
+    end)
+    log("Knock event conectado")
+else
+    log("Knock no disponible")
+end
+
+-- RefreshList
+local function refreshList()
+    if not listFrame then return end
+    for _, ch in ipairs(listFrame:GetChildren()) do
+        if ch:IsA("TextButton") then ch:Destroy() end
+    end
+    
+    local filtro = cleanInput(searchBox and searchBox.Text or "")
+    local list = {}
+    for _, pl in ipairs(Players:GetPlayers()) do
+        if pl ~= LP then table.insert(list, pl) end
+    end
+    
+    table.sort(list, function(a, b)
+        local am = (filtro ~= "" and (a.Name:lower():find(filtro,1,true) or a.DisplayName:lower():find(filtro,1,true))) and 0 or 1
+        local bm = (filtro ~= "" and (b.Name:lower():find(filtro,1,true) or b.DisplayName:lower():find(filtro,1,true))) and 0 or 1
+        if am ~= bm then return am < bm end
+        return a.Name:lower() < b.Name:lower()
+    end)
+    
+    local y = 0
+    for _, pl in ipairs(list) do
+        local coincide = filtro == "" or pl.Name:lower():find(filtro,1,true) or pl.DisplayName:lower():find(filtro,1,true)
+        if coincide then
+            local b = Instance.new("TextButton")
+            b.Size = UDim2.new(1, -6, 0, 28)
+            b.Position = UDim2.new(0, 3, 0, y)
+            b.BackgroundColor3 = (selectedPlayer == pl) and Color3.fromRGB(0,150,80) or Color3.fromRGB(45,45,45)
+            b.TextColor3 = Color3.new(1,1,1)
+            b.TextScaled = true
+            b.Text = pl.DisplayName .. " (@" .. pl.Name .. ")"
+            b.ZIndex = 5
+            b.Parent = listFrame
+            b.MouseButton1Click:Connect(function()
+                selectedPlayer = pl
+                selectedName = pl.Name
+                log("Seleccionado: " .. pl.Name)
+                refreshList()
+            end)
+            y = y + 30
+        end
+    end
+    
+    listFrame.CanvasSize = UDim2.new(0,0,0, math.max(y,10))
+    
+    if targetLabel then
+        local cur = resolveSelected()
+        if cur then
+            targetLabel.Text = "OBJETIVO: " .. cur.Name
+        elseif selectedName ~= "" then
+            targetLabel.Text = "OBJETIVO (guardado): " .. selectedName
+        else
+            targetLabel.Text = "OBJETIVO: (ninguno)"
+        end
+    end
+end
+
+-- BindChar
+local function bindChar(c)
+    if not c then return end
+    for _, conn in ipairs(charConns) do pcall(function() conn:Disconnect() end) end
+    charConns = {}
+    currentChar = c
+    
+    local h = c:FindFirstChildOfClass("Humanoid")
+    if h then
+        table.insert(charConns, h.StateChanged:Connect(function(old, new)
+            log(("STATE %s -> %s"):format(
+                tostring(old):gsub("Enum.HumanoidStateType.", ""),
+                tostring(new):gsub("Enum.HumanoidStateType.", "")
+            ))
+        end))
+    end
+    
+    log("Bind: " .. c.Name)
+end
+
+local function ensureBind()
+    if LP.Character and LP.Character ~= currentChar then
+        bindChar(LP.Character)
+    end
+end
+
+-- UI
+local old = LP.PlayerGui:FindFirstChild("LabTPGUI16")
+if old then old:Destroy() end
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "LabTPGUI16"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 999999
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = LP:WaitForChild("PlayerGui")
+
+local toggle = Instance.new("TextButton")
+toggle.Size = UDim2.new(0,50,0,50)
+toggle.Position = UDim2.new(1,-60,0.15,0)
+toggle.BackgroundColor3 = Color3.fromRGB(0,130,220)
+toggle.TextColor3 = Color3.new(1,1,1)
+toggle.TextScaled = true
+toggle.Text = "TP"
+toggle.Font = Enum.Font.GothamBold
+toggle.ZIndex = 10
+toggle.Parent = gui
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(0, 10)
+toggleCorner.Parent = toggle
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0.58,0,0.75,0)
+frame.Position = UDim2.new(0.02,0,0.06,0)
+frame.BackgroundColor3 = Color3.fromRGB(20,20,25)
+frame.BackgroundTransparency = 0.05
+frame.ZIndex = 2
+frame.Parent = gui
+
+local frameCorner = Instance.new("UICorner")
+frameCorner.CornerRadius = UDim.new(0, 8)
+frameCorner.Parent = frame
+
+local frameStroke = Instance.new("UIStroke")
+frameStroke.Color = Color3.fromRGB(60,60,70)
+frameStroke.Thickness = 1
+frameStroke.Parent = frame
+
+toggle.MouseButton1Click:Connect(function()
+    frame.Visible = not frame.Visible
+end)
+
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1,0,0.06,0)
+header.BackgroundColor3 = Color3.fromRGB(40,40,50)
+header.ZIndex = 3
+header.Parent = frame
+
+local headerCorner = Instance.new("UICorner")
+headerCorner.CornerRadius = UDim.new(0, 8)
+headerCorner.Parent = header
+
+local hLabel = Instance.new("TextLabel")
+hLabel.Size = UDim2.new(1,0,1,0)
+hLabel.BackgroundTransparency = 1
+hLabel.TextColor3 = Color3.new(1,1,1)
+hLabel.TextScaled = true
+hLabel.Font = Enum.Font.GothamBold
+hLabel.Text = "LAB TP v16 (Delta) | Ragdoll: " .. (Ragdoll and "OK" or "NO")
+hLabel.ZIndex = 4
+hLabel.Parent = header
+
+local dragging, dragStart, startPos = false, nil, nil
+header.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = inp.Position
+        startPos = frame.Position
+        inp.Changed:Connect(function()
+            if inp.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+UIS.InputChanged:Connect(function(inp)
+    if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+        local d = inp.Position - dragStart
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+    end
+end)
+
+local function mkBtn(txt, x, y, w, h, color, fn)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(w,0,h,0)
+    b.Position = UDim2.new(x,0,y,0)
+    b.BackgroundColor3 = color
+    b.TextColor3 = Color3.new(1,1,1)
+    b.TextScaled = true
+    b.Font = Enum.Font.GothamBold
+    b.Text = txt
+    b.ZIndex = 4
+    b.Parent = frame
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 6)
+    corner.Parent = b
+    b.MouseButton1Click:Connect(function()
+        task.spawn(function()
+            local ok, err = pcall(fn)
+            if not ok then log("ERR: " .. tostring(err)) end
+        end)
+    end)
+    return b
+end
+
+statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(0.96,0,0.04,0)
+statusLabel.Position = UDim2.new(0.02,0,0.07,0)
+statusLabel.BackgroundTransparency = 1
+statusLabel.TextColor3 = Color3.fromRGB(200,255,200)
+statusLabel.TextScaled = true
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.Text = "..."
+statusLabel.ZIndex = 4
+statusLabel.Parent = frame
+
+searchBox = Instance.new("TextBox")
+searchBox.Size = UDim2.new(0.62,0,0.06,0)
+searchBox.Position = UDim2.new(0.02,0,0.11,0)
+searchBox.BackgroundColor3 = Color3.fromRGB(35,35,40)
+searchBox.TextColor3 = Color3.new(1,1,1)
+searchBox.PlaceholderColor3 = Color3.fromRGB(150,150,150)
+searchBox.PlaceholderText = "Buscar jugador..."
+searchBox.TextScaled = true
+searchBox.Font = Enum.Font.Gotham
+searchBox.ClearTextOnFocus = false
+searchBox.ZIndex = 4
+searchBox.Parent = frame
+
+local searchCorner = Instance.new("UICorner")
+searchCorner.CornerRadius = UDim.new(0, 6)
+searchCorner.Parent = searchBox
+
+searchBox:GetPropertyChangedSignal("Text"):Connect(refreshList)
+
+autoBtn = mkBtn("AUTO-TP: ON", 0.02, 0.17, 0.23, 0.055, Color3.fromRGB(0,150,80), function()
+    AUTO_TP = not AUTO_TP
+    autoBtn.Text = "AUTO: " .. (AUTO_TP and "ON" or "OFF")
+    autoBtn.BackgroundColor3 = AUTO_TP and Color3.fromRGB(0,150,80) or Color3.fromRGB(150,50,50)
+    log("AUTO_TP = " .. tostring(AUTO_TP))
+end)
+
+modeBtn = mkBtn("MODO: TARGET", 0.26, 0.17, 0.23, 0.055, Color3.fromRGB(0,110,160), function()
+    TP_MODE = (TP_MODE == "target") and "delta" or "target"
+    modeBtn.Text = "MODO: " .. (TP_MODE == "target" and "TARGET" or "+500Z")
+    log("TP_MODE = " .. TP_MODE)
+end)
+
+lockBtn = mkBtn("LOCK: OFF", 0.50, 0.17, 0.23, 0.055, Color3.fromRGB(150,50,50), function()
+    POSITION_LOCK = not POSITION_LOCK
+    lockBtn.Text = "LOCK: " .. (POSITION_LOCK and "ON" or "OFF")
+    lockBtn.BackgroundColor3 = POSITION_LOCK and Color3.fromRGB(200,100,0) or Color3.fromRGB(150,50,50)
+    log("POSITION_LOCK = " .. tostring(POSITION_LOCK))
+end)
+
+mkBtn("TP AHORA", 0.74, 0.17, 0.24, 0.055, Color3.fromRGB(160,60,120), function()
+    autoTPAfterKnock(lastKnockId or 0)
+end)
+
+listFrame = Instance.new("ScrollingFrame")
+listFrame.Size = UDim2.new(0.96,0,0.18,0)
+listFrame.Position = UDim2.new(0.02,0,0.23,0)
+listFrame.BackgroundColor3 = Color3.fromRGB(30,30,35)
+listFrame.BorderSizePixel = 0
+listFrame.ScrollBarThickness = 6
+listFrame.ScrollBarImageColor3 = Color3.fromRGB(100,100,110)
+listFrame.CanvasSize = UDim2.new(0,0,0,0)
+listFrame.ZIndex = 4
+listFrame.Parent = frame
+
+local listCorner = Instance.new("UICorner")
+listCorner.CornerRadius = UDim.new(0, 6)
+listCorner.Parent = listFrame
+
+targetLabel = Instance.new("TextLabel")
+targetLabel.Size = UDim2.new(0.96,0,0.04,0)
+targetLabel.Position = UDim2.new(0.02,0,0.41,0)
+targetLabel.BackgroundTransparency = 1
+targetLabel.TextColor3 = Color3.fromRGB(255,220,120)
+targetLabel.TextScaled = true
+targetLabel.Font = Enum.Font.GothamBold
+targetLabel.Text = "OBJETIVO: (ninguno)"
+targetLabel.ZIndex = 4
+targetLabel.Parent = frame
+
+mkBtn("TEST +500", 0.02, 0.45, 0.31, 0.06, Color3.fromRGB(70,70,80), function()
+    local c = LP.Character
+    if c and c:FindFirstChild("HumanoidRootPart") then
+        doTP(c.HumanoidRootPart.Position + Vector3.new(0,20,-500), "TEST_+500", nil)
+    end
+end)
+
+mkBtn("ESTADO", 0.345, 0.45, 0.31, 0.06, Color3.fromRGB(70,70,80), function()
+    local c = LP.Character
+    if c then
+        local h = c:FindFirstChildOfClass("Humanoid")
+        local hrp = c:FindFirstChild("HumanoidRootPart")
+        log(("ESTADO | %s | Pos=%s"):format(
+            h and tostring(h:GetState()):gsub("Enum.HumanoidStateType.", "") or "nil",
+            hrp and tostring(hrp.Position) or "nil"
+        ))
+    end
+end)
+
+mkBtn("COPIAR LOG", 0.67, 0.45, 0.31, 0.06, Color3.fromRGB(0,130,220), function()
+    local txt = table.concat(logs, "\n")
+    local ok = false
+    if setclipboard then
+        local r, e = pcall(function() setclipboard(txt) end)
+        ok = r
+    end
+    log("Log copiado: " .. tostring(ok) .. " (" .. #logs .. " lineas)")
+end)
+
+logBox = Instance.new("TextBox")
+logBox.Size = UDim2.new(0.96,0,0.48,0)
+logBox.Position = UDim2.new(0.02,0,0.52,0)
+logBox.BackgroundColor3 = Color3.fromRGB(25,25,30)
+logBox.TextColor3 = Color3.fromRGB(220,220,220)
+logBox.TextSize = 10
+logBox.Font = Enum.Font.Code
+logBox.TextWrapped = true
+logBox.MultiLine = true
+logBox.TextEditable = false
+logBox.Active = false
+logBox.Selectable = false
+logBox.ZIndex = 3
+logBox.Parent = frame
+
+local logCorner = Instance.new("UICorner")
+logCorner.CornerRadius = UDim.new(0, 6)
+logCorner.Parent = logBox
+
+-- Loops
+task.spawn(function()
+    while true do
+        task.wait(0.4)
+        pcall(function()
+            ensureBind()
+            if not gui.Parent then gui.Parent = LP:WaitForChild("PlayerGui") end
+        end)
+    end
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(1.0)
+        pcall(refreshList)
+    end
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(0.25)
+        pcall(function()
+            local c = LP.Character
+            if c then
+                local h = c:FindFirstChildOfClass("Humanoid")
+                local hrp = c:FindFirstChild("HumanoidRootPart")
+                if h and hrp then
+                    statusLabel.Text = ("HP:%.0f | %s | AUTO:%s | %s | LOCK:%s"):format(
+                        h.Health,
+                        tostring(h:GetState()):gsub("Enum.HumanoidStateType.", ""),
+                        AUTO_TP and "ON" or "OFF",
+                        TP_MODE == "target" and "TARGET" or "+500Z",
+                        POSITION_LOCK and "ON" or "OFF"
+                    )
+                end
+            end
+            if logBox then
+                local startIdx = math.max(1, #logs - 100)
+                local d = {}
+                for i = startIdx, #logs do table.insert(d, logs[i]) end
+                logBox.Text = table.concat(d, "\n")
+            end
+        end)
+    end
+end)
+
+ensureBind()
+refreshList()
+log("Lab TP v16 iniciado | LOCK=OFF (sin anclaje) | Ragdoll=" .. tostring(Ragdoll ~= nil))
+print("[LAB TP v16] Cargado. Click en boton azul TP")
