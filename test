@@ -1,11 +1,3 @@
- -- ============================================================================
---  FALL TP v3 + CAOS KIT v2  ·  DELTA / MOBILE  ·  UN SOLO SCRIPT, DOS ORBES
--- ----------------------------------------------------------------------------
---  v2: montaje por Seat:Sit(humanoid) (ignora el bloqueo del dueno), TP de
---      proximidad a la distancia real del panel, escape con reintentos,
---      bomba con 3 modos de seleccion, fall TP verificado y dano adaptativo.
--- ============================================================================
-
 local GEN_KEY, CONN_KEY = "__FALLTP_GEN", "__FALLTP_CONNS"
 _G[GEN_KEY] = (tonumber(_G[GEN_KEY]) or 0) + 1
 local GEN = _G[GEN_KEY]
