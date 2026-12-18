@@ -1,10 +1,11 @@
  -- ============================================================================
---  CAOS FIX v7  ·  DELTA  ·  modulo aparte (no toca tu FALL TP v4)
---  fall-TP VERBATIM (Freefall + ventanas 1/2/4/6 y 3/5/8)
---  4 acciones con TODOS los metodos en orden + log de cual funciono
---  Interact real: (DriveSeat,"E") (PassengerSeat,"E") (seat,"F") (nil,"V")
+--  CAOS FIX v8  ·  DELTA  ·  UN SOLO ARCHIVO
+--  FIX: UIS declarado (el v7 moria en makeDrag y mataba proximity+bomba)
+--  FIX: PassengerSeats buscados en TODO el carro (estan bajo Body.Taxi)
+--  FIX: Interact(seat,tecla) como metodo #1 (snippet probado en Dex)
+--  fall-TP VERBATIM | dano por choque fwd/freno/rev hasta 15% | highlight
 -- ============================================================================
-local GEN_KEY, CONN_KEY = "__CAOS7_GEN", "__CAOS7_CONNS"
+local GEN_KEY, CONN_KEY = "__CAOS8_GEN", "__CAOS8_CONNS"
 _G[GEN_KEY] = (tonumber(_G[GEN_KEY]) or 0) + 1
 local GEN = _G[GEN_KEY]
 local function alive() return _G[GEN_KEY] == GEN end
@@ -20,6 +21,8 @@ end
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local UIS = UserInputService
 local TweenService = game:GetService("TweenService")
 local RS = game:GetService("ReplicatedStorage")
 local LP = Players.LocalPlayer
@@ -47,7 +50,7 @@ local function addLog(s)
     logLines[#logLines + 1] = tostring(s)
     if #logLines > 300 then table.remove(logLines, 1) end
     if logBox then logBox.Text = table.concat(logLines, "\n") end
-    print("[V7] " .. tostring(s))
+    print("[V8] " .. tostring(s))
 end
 
 local SAFE_POS = Vector3.new(1250, 42, 1712)
@@ -69,14 +72,14 @@ local function findSeat(car)
     if ds then return ds end
     return car:FindFirstChildWhichIsA("VehicleSeat")
 end
-local function findPassSeat(car)
-    local ps = car:FindFirstChild("PassengerSeat")
-    if ps then return ps end
-    local d = findSeat(car)
-    for _, x in ipairs(car:GetDescendants()) do
-        if x:IsA("VehicleSeat") and x ~= d then return x end
+-- TODOS los asientos de pasajero (estan bajo Body.Taxi, no como hijos directos)
+local function allPassSeats(car)
+    local out = {}
+    local drive = findSeat(car)
+    for _, d in ipairs(car:GetDescendants()) do
+        if d:IsA("VehicleSeat") and d ~= drive then out[#out + 1] = d end
     end
-    return nil
+    return out
 end
 local function getCarRoot(car)
     return car.PrimaryPart or car:FindFirstChild("Chassis") or car:FindFirstChildWhichIsA("BasePart")
@@ -117,30 +120,26 @@ local function isCarEmpty(car)
     return true
 end
 
--- ============================ INTERACT + PROMPTS ============================
+-- ============================ INTERACT (TU SNIPPET) =========================
 local Interact = nil
 pcall(function() Interact = RS:WaitForChild("Events", 10):WaitForChild("Interact", 10) end)
 local function interact(seat, key)
     if not Interact then addLog("!! Interact NO encontrado") return false end
-    return pcall(function() Interact:FireServer(seat, key) end)
-end
-local function findPrompts(car)
-    local pr = {}
-    for _, d in ipairs(car:GetDescendants()) do
-        if d:IsA("ProximityPrompt") then pr[#pr+1] = d end
+    if not seat then
+        local ok = pcall(function() Interact:FireServer(nil, key) end)
+        return ok
     end
-    return pr
+    return pcall(function() Interact:FireServer(seat, key) end)
 end
 local function promptFor(car, seat)
     if not seat then return nil end
-    for _, p in ipairs(findPrompts(car)) do
-        if p:IsDescendantOf(seat) then return p end
+    for _, d in ipairs(car:GetDescendants()) do
+        if d:IsA("ProximityPrompt") and d:IsDescendantOf(seat) then return d end
     end
     return nil
 end
 local function triggerPrompt(p)
     if not p then return false end
-    if not p.Enabled then addLog("  (prompt Enabled=false, intento igual)") end
     if fireproximityprompt then
         local ok = pcall(function() fireproximityprompt(p) end)
         if ok then return true end
@@ -163,8 +162,6 @@ end
 local function isSeated(h, seat)
     return h ~= nil and h.Sit == true and (seat == nil or h.SeatPart == seat)
 end
-
--- Prueba metodos en orden y loguea cual funciono
 local function tryMethods(label, methods)
     for _, m in ipairs(methods) do
         local ok, worked = pcall(m.fn)
@@ -175,7 +172,6 @@ local function tryMethods(label, methods)
 end
 
 -- ============================ FALL-TP VERBATIM ==============================
--- Identico al SPAM FALL-TP que SI funcionaba: Freefall + ventanas escaladas
 local function spamFallTP(getPos, maxAttempts, height, keepFallVel)
     maxAttempts = maxAttempts or 40
     height = height or 80
@@ -188,13 +184,11 @@ local function spamFallTP(getPos, maxAttempts, height, keepFallVel)
         if not (c and h and hrp) or h.Health <= 0 then break end
         local curDist = (hrp.Position - tpos).Magnitude
         if curDist < 30 then success, lastDist = true, curDist break end
-        -- 1) Fall jump: subir + caer para entrar en Freefall
         local upPos = hrp.Position + Vector3.new(0, height, 0)
         pcall(function() c:PivotTo(CFrame.new(upPos)) end)
         hrp.AssemblyLinearVelocity = Vector3.new(0, -60, 0)
         local preWait = attempt <= 10 and 1 or (attempt <= 20 and 2 or (attempt <= 30 and 4 or 6))
         for _ = 1, preWait do RunService.Heartbeat:Wait() end
-        -- 2) TP hacia destino (mientras Freefall)
         local dest = tpos + Vector3.new(0, 4, 0)
         local cf = CFrame.new(dest)
         pcall(function() c:PivotTo(cf) end)
@@ -205,7 +199,6 @@ local function spamFallTP(getPos, maxAttempts, height, keepFallVel)
             hrp.AssemblyLinearVelocity = Vector3.zero
         end
         hrp.AssemblyAngularVelocity = Vector3.zero
-        -- 3) Esperar y verificar si se queda
         local postWait = attempt <= 15 and 3 or (attempt <= 30 and 5 or 8)
         for _ = 1, postWait do RunService.Heartbeat:Wait() end
         lastDist = (hrp.Position - dest).Magnitude
@@ -244,21 +237,23 @@ local function detectCeiling()
     return false, 100
 end
 
--- ============================ ACCIONES (multi-metodo) =======================
+-- ============================ ACCIONES ======================================
 local proxCar = nil
+local selectedVictim = nil
+
 local function subirMethods(car)
     local seat = findSeat(car)
-    if not seat then return nil end
+    if not seat then addLog("SUBIR: sin DriveSeat") return nil end
     ensureNear(seat)
     local p = promptFor(car, seat)
     return tryMethods("SUBIR", {
+        {name = "interactE", fn = function()
+            interact(seat, "E") task.wait(0.4)
+            local _, h = getChar() return isSeated(h, seat)
+        end},
         {name = "prompt", fn = function()
             if not p then return false end
             triggerPrompt(p) task.wait(0.4)
-            local _, h = getChar() return isSeated(h, seat)
-        end},
-        {name = "interactE", fn = function()
-            interact(seat, "E") task.wait(0.4)
             local _, h = getChar() return isSeated(h, seat)
         end},
         {name = "seatSit", fn = function()
@@ -269,65 +264,61 @@ local function subirMethods(car)
     })
 end
 local function viajeroMethods(car)
-    local ps = findPassSeat(car)
-    if not ps then addLog("VIAJERO: sin PassengerSeat") return nil end
-    ensureNear(ps)
-    local p = promptFor(car, ps)
+    local seats = allPassSeats(car)
+    if #seats == 0 then addLog("VIAJERO: sin PassengerSeats") return nil end
+    ensureNear(seats[1])
     return tryMethods("VIAJERO", {
-        {name = "prompt", fn = function()
-            if not p then return false end
-            triggerPrompt(p) task.wait(0.4)
-            local _, h = getChar() return isSeated(h, ps)
-        end},
         {name = "interactE", fn = function()
-            interact(ps, "E") task.wait(0.4)
-            local _, h = getChar() return isSeated(h, ps)
+            for _, ps in ipairs(seats) do
+                interact(ps, "E")
+                task.wait(0.35)
+                local _, h = getChar()
+                if isSeated(h, ps) then return true end
+            end
+            return false
         end},
-        {name = "seatSit", fn = function()
-            local _, h = getChar()
-            pcall(function() ps:Sit(h) end) task.wait(0.3)
-            return isSeated(h, ps)
-        end},
-    })
-end
-local function lockAction(car)
-    local ps = findPassSeat(car) or findSeat(car)
-    local before = car:GetAttribute("LockFlash")
-    ensureNear(ps)
-    local win = tryMethods("BLOQUEAR", {
-        {name = "interactF", fn = function()
-            interact(ps, "F") task.wait(0.5)
-            return car:GetAttribute("LockFlash") ~= before
-        end},
-        {name = "promptLock", fn = function()
-            for _, p in ipairs(findPrompts(car)) do
-                local t = ((p.ActionText or "") .. (p.ObjectText or "")):lower()
-                if t:find("lock", 1, true) or t:find("bloque", 1, true) then
-                    triggerPrompt(p) task.wait(0.4)
-                    return car:GetAttribute("LockFlash") ~= before
+        {name = "prompt", fn = function()
+            for _, ps in ipairs(seats) do
+                local p = promptFor(car, ps)
+                if p then
+                    triggerPrompt(p) task.wait(0.35)
+                    local _, h = getChar()
+                    if isSeated(h, ps) then return true end
                 end
             end
             return false
         end},
+        {name = "seatSit", fn = function()
+            local _, h = getChar()
+            for _, ps in ipairs(seats) do
+                pcall(function() ps:Sit(h) end) task.wait(0.25)
+                if isSeated(h, ps) then return true end
+            end
+            return false
+        end},
     })
-    addLog("BLOQUEAR ganador=" .. tostring(win))
+end
+local function lockAction(car)
+    local seats = allPassSeats(car)
+    local ps = seats[1] or findSeat(car)
+    local before = car:GetAttribute("LockFlash")
+    ensureNear(ps)
+    interact(ps, "F")
+    task.wait(0.5)
+    addLog("BLOQUEAR F | LockFlash " .. tostring(before) .. " -> " .. tostring(car:GetAttribute("LockFlash")))
 end
 local function storeAction(car)
     local before = car.Parent ~= nil
-    local win = tryMethods("TIENDA", {
-        {name = "interactV_nil", fn = function()
-            interact(nil, "V") task.wait(0.7)
-            return (car.Parent == nil) and before
-        end},
-        {name = "interactV_seat", fn = function()
-            interact(findSeat(car), "V") task.wait(0.7)
-            return (car.Parent == nil) and before
-        end},
-    })
-    addLog("TIENDA ganador=" .. tostring(win) .. " carroExiste=" .. tostring(car.Parent ~= nil))
+    interact(nil, "V")
+    task.wait(0.7)
+    local after = car.Parent ~= nil
+    if before and after then
+        interact(findSeat(car), "V")
+        task.wait(0.7)
+        after = car.Parent ~= nil
+    end
+    addLog("TIENDA V | existe=" .. tostring(after))
 end
-
--- ============================ TRAER / DANO / BOMBA ==========================
 local function bringCar(car)
     local c, h, hrp = getChar()
     if not (h and hrp) or not car or not car.Parent then return false end
@@ -336,7 +327,7 @@ local function bringCar(car)
     rawTP(seat.Position + Vector3.new(0, 2, 0))
     task.wait(math.max(0.02, CFG.mountDelay))
     local win = subirMethods(car)
-    addLog("TRAER: metodo=" .. tostring(win))
+    addLog("TRAER metodo=" .. tostring(win))
     local got = false
     local t0 = os.clock()
     while os.clock() - t0 < 3 do
@@ -346,7 +337,7 @@ local function bringCar(car)
         local r = getCarRoot(car)
         if r and (r.Position - hrp2.Position).Magnitude < 25 then got = true break end
     end
-    addLog("TRAER: carroCerca=" .. tostring(got))
+    addLog("TRAER carroCerca=" .. tostring(got))
     return got
 end
 local function readHealth(car)
@@ -356,17 +347,16 @@ local function readHealth(car)
     return nil
 end
 local function crashToFire(car)
-    local win = subirMethods(car)
-    if not win then addLog("DANO: no soy conductor") return false end
+    if not subirMethods(car) then addLog("DANO: no soy conductor") return false end
     local maxHP = CFG.carMaxHP
     local seen = readHealth(car)
     if seen and seen > maxHP then maxHP = seen end
     local target = maxHP * CFG.firePercent / 100
-    addLog(string.format("DANO: objetivo <= %.0f (15%% de %.0f)", target, maxHP))
+    addLog(string.format("DANO objetivo <= %.0f (15%% de %.0f)", target, maxHP))
     local cycles = 0
     while alive() and cycles < CFG.crashMaxCycles do
         local hp = readHealth(car)
-        if hp and hp <= target then addLog("DANO: FUEGO hp=" .. tostring(hp)) return true end
+        if hp and hp <= target then addLog("DANO FUEGO hp=" .. tostring(hp)) return true end
         local r = getCarRoot(car)
         if not r then break end
         local dir = r.CFrame.LookVector
@@ -385,7 +375,6 @@ local function crashToFire(car)
     addLog("DANO fin hp=" .. tostring(readHealth(car)))
     return false
 end
-local selectedVictim = nil
 local function bombaFull(car, victim)
     if not car or not car.Parent then addLog("BOMBA: sin carro") return end
     if not victim or not victim.Character then addLog("BOMBA: sin victima") return end
@@ -404,7 +393,10 @@ local function bombaFull(car, victim)
     task.wait(0.5)
     addLog("BOMBA 4/5 a victima")
     local _, h2 = getChar()
-    if h2 then pcall(function() h2.Sit = false end) pcall(function() h2:ChangeState(Enum.HumanoidStateType.Jumping) end) end
+    if h2 then
+        pcall(function() h2.Sit = false end)
+        pcall(function() h2:ChangeState(Enum.HumanoidStateType.Jumping) end)
+    end
     task.wait(0.4)
     if not fallVerified(vr.Position, "victima") then addLog("BOMBA aborta victima") return end
     task.wait(CFG.bombStepWait)
@@ -424,9 +416,12 @@ local function escapeFlow()
     viajeroMethods(car)
     task.wait(0.3)
     local c, h = getChar()
-    if h then pcall(function() h.Sit = false end) pcall(function() h:ChangeState(Enum.HumanoidStateType.Jumping) end) end
+    if h then
+        pcall(function() h.Sit = false end)
+        pcall(function() h:ChangeState(Enum.HumanoidStateType.Jumping) end)
+    end
     task.wait(0.25)
-    addLog("ESCAPE listo para fall-TP")
+    addLog("ESCAPE listo")
     return true
 end
 local function stealCar(car)
@@ -476,16 +471,6 @@ end
 local gui = new("ScreenGui", {Name = "CaosFixGUI", ResetOnSpawn = false, DisplayOrder = 999997,
     IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, LP:WaitForChild("PlayerGui"))
 
--- proximity flotante 4 botones
-local proxPanel = new("Frame", {Size = UDim2.fromOffset(240, 108), Position = UDim2.new(0.5, -120, 1, -120),
-    BackgroundColor3 = C.bg, BackgroundTransparency = 0.1, Visible = false, ZIndex = 30}, gui)
-corner(proxPanel, 12) stroke(proxPanel, C.orange, 1.5)
-local proxName = new("TextLabel", {Size = UDim2.fromOffset(220, 16), Position = UDim2.fromOffset(10, 4),
-    BackgroundTransparency = 1, Text = "", TextColor3 = C.text, TextSize = 12, Font = Enum.Font.GothamBold,
-    TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 31}, proxPanel)
-local proxDist = new("TextLabel", {Size = UDim2.fromOffset(220, 12), Position = UDim2.fromOffset(10, 20),
-    BackgroundTransparency = 1, Text = "", TextColor3 = C.muted, TextSize = 9, Font = Enum.Font.Code,
-    TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 31}, proxPanel)
 local function mkBtn(par, t, x, y, w, h, col, tc, s, fn)
     local b = new("TextButton", {Size = UDim2.fromOffset(w, h), Position = UDim2.fromOffset(x, y),
         BackgroundColor3 = col, Text = t, TextColor3 = tc or C.text, TextSize = s or 10,
@@ -499,6 +484,17 @@ local function mkBtn(par, t, x, y, w, h, col, tc, s, fn)
     end)
     return b
 end
+
+-- proximity flotante 4 botones
+local proxPanel = new("Frame", {Size = UDim2.fromOffset(240, 108), Position = UDim2.new(0.5, -120, 1, -120),
+    BackgroundColor3 = C.bg, BackgroundTransparency = 0.1, Visible = false, ZIndex = 30}, gui)
+corner(proxPanel, 12) stroke(proxPanel, C.orange, 1.5)
+local proxName = new("TextLabel", {Size = UDim2.fromOffset(220, 16), Position = UDim2.fromOffset(10, 4),
+    BackgroundTransparency = 1, Text = "", TextColor3 = C.text, TextSize = 12, Font = Enum.Font.GothamBold,
+    TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 31}, proxPanel)
+local proxDist = new("TextLabel", {Size = UDim2.fromOffset(220, 12), Position = UDim2.fromOffset(10, 20),
+    BackgroundTransparency = 1, Text = "", TextColor3 = C.muted, TextSize = 9, Font = Enum.Font.Code,
+    TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 31}, proxPanel)
 mkBtn(proxPanel, "SUBIR", 10, 36, 105, 26, C.green, Color3.fromRGB(10,12,20), 10, function()
     if proxCar then addLog("SUBIR ganador=" .. tostring(subirMethods(proxCar))) end
 end)
@@ -524,16 +520,16 @@ local function setHighlight(car)
     end
 end
 
--- panel CAOS (orb)
-local rootC = new("Frame", {Size = UDim2.fromOffset(300, 330), Position = UDim2.fromOffset(12, 60),
+-- panel CAOS
+local rootC = new("Frame", {Size = UDim2.fromOffset(300, 340), Position = UDim2.fromOffset(12, 60),
     BackgroundTransparency = 1, ZIndex = 2, Visible = false}, gui)
-local cpanel = new("Frame", {Size = UDim2.fromOffset(300, 330), BackgroundColor3 = C.bg,
+local cpanel = new("Frame", {Size = UDim2.fromOffset(300, 340), BackgroundColor3 = C.bg,
     BackgroundTransparency = 0.03, Active = true, ZIndex = 3}, rootC)
 corner(cpanel, 12) stroke(cpanel, C.orange, 1.5)
 local chead = new("Frame", {Size = UDim2.fromOffset(300, 30), BackgroundColor3 = C.surface, Active = true, ZIndex = 6}, cpanel)
 corner(chead, 12)
 new("TextLabel", {Size = UDim2.fromOffset(150, 30), Position = UDim2.fromOffset(10, 0), BackgroundTransparency = 1,
-    Text = "CAOS FIX v7", TextColor3 = C.orange, TextSize = 13, Font = Enum.Font.GothamBold, ZIndex = 7}, chead)
+    Text = "CAOS FIX v8", TextColor3 = C.orange, TextSize = 13, Font = Enum.Font.GothamBold, ZIndex = 7}, chead)
 mkBtn(chead, "X", 270, 4, 24, 22, C.track, C.muted, 11, function() rootC.Visible = false end)
 local orb = new("TextButton", {Size = UDim2.fromOffset(44, 44), Position = UDim2.new(1, -52, 0.40, 0),
     BackgroundColor3 = C.orange, Text = "CX", TextColor3 = C.bg, TextSize = 12, Font = Enum.Font.GothamBold,
@@ -541,7 +537,7 @@ local orb = new("TextButton", {Size = UDim2.fromOffset(44, 44), Position = UDim2
 corner(orb, 22) stroke(orb, C.red, 2)
 bind(orb.MouseButton1Click, function() rootC.Visible = not rootC.Visible end)
 
-local vicList = new("ScrollingFrame", {Size = UDim2.fromOffset(284, 80), Position = UDim2.fromOffset(8, 36),
+local vicList = new("ScrollingFrame", {Size = UDim2.fromOffset(284, 84), Position = UDim2.fromOffset(8, 36),
     BackgroundColor3 = C.surface, BorderSizePixel = 0, ScrollBarThickness = 4, ScrollBarImageColor3 = C.red,
     ScrollingDirection = Enum.ScrollingDirection.Y, ElasticBehavior = Enum.ElasticBehavior.Never,
     AutomaticCanvasSize = Enum.AutomaticSize.None, CanvasSize = UDim2.new(0,0,0,0), ZIndex = 5}, cpanel)
@@ -563,26 +559,26 @@ local function refreshVic()
     end
     vicList.CanvasSize = UDim2.fromOffset(0, math.max(y + 4, 10))
 end
-mkBtn(cpanel, "BOMBA COMPLETA", 8, 120, 284, 34, C.red, C.text, 12, function()
+mkBtn(cpanel, "BOMBA COMPLETA", 8, 124, 284, 34, C.red, C.text, 12, function()
     local car = proxCar or nearestCarWithin(300)
-    if not car then addLog("BOMBA: sin carro (acercate a uno)") return end
-    if not selectedVictim then addLog("BOMBA: elige victima") return end
+    if not car then addLog("BOMBA: sin carro cercano") return end
+    if not selectedVictim then addLog("BOMBA: elige victima de la lista") return end
     bombaFull(car, selectedVictim)
 end)
-mkBtn(cpanel, "TRAER CARRO", 8, 158, 138, 28, C.cyan, Color3.fromRGB(10,12,20), 10, function()
+mkBtn(cpanel, "TRAER CARRO", 8, 162, 138, 28, C.cyan, Color3.fromRGB(10,12,20), 10, function()
     local car = proxCar or nearestCarWithin(300)
     if car then bringCar(car) else addLog("sin carro") end
 end)
-mkBtn(cpanel, "DANO CHOQUE", 154, 158, 138, 28, C.amber, Color3.fromRGB(10,12,20), 10, function()
+mkBtn(cpanel, "DANO CHOQUE", 154, 162, 138, 28, C.amber, Color3.fromRGB(10,12,20), 10, function()
     local car = proxCar or nearestCarWithin(300)
     if car then crashToFire(car) else addLog("sin carro") end
 end)
-mkBtn(cpanel, "ROBAR VACIO", 8, 190, 138, 28, C.green, Color3.fromRGB(10,12,20), 10, function()
+mkBtn(cpanel, "ROBAR VACIO", 8, 194, 138, 28, C.green, Color3.fromRGB(10,12,20), 10, function()
     local best, bd = nil, math.huge
+    local _, _, hrp = getChar()
     for _, c in ipairs(listCars()) do
         if isCarEmpty(c) then
             local r = getCarRoot(c)
-            local _, _, hrp = getChar()
             if r and hrp then
                 local d = (r.Position - hrp.Position).Magnitude
                 if d < bd and d <= CFG.stealRadius then best, bd = c, d end
@@ -591,7 +587,7 @@ mkBtn(cpanel, "ROBAR VACIO", 8, 190, 138, 28, C.green, Color3.fromRGB(10,12,20),
     end
     if best then stealCar(best) else addLog("sin vacios cerca") end
 end)
-mkBtn(cpanel, "LANZAR", 154, 190, 138, 28, C.violet, C.text, 10, function()
+mkBtn(cpanel, "LANZAR", 154, 194, 138, 28, C.violet, C.text, 10, function()
     local car = proxCar or nearestCarWithin(300)
     if not car then addLog("sin carro") return end
     local tp = nil
@@ -601,12 +597,17 @@ mkBtn(cpanel, "LANZAR", 154, 190, 138, 28, C.violet, C.text, 10, function()
     end
     launchCar(car, tp)
 end)
-mkBtn(cpanel, "ESCAPE CERRADO", 8, 222, 138, 28, C.red, C.text, 10, escapeFlow)
-mkBtn(cpanel, "TP ZONA SEGURA", 154, 222, 138, 28, C.track, C.text, 9, function()
+mkBtn(cpanel, "ESCAPE CERRADO", 8, 226, 138, 28, C.red, C.text, 10, escapeFlow)
+mkBtn(cpanel, "TP ZONA SEGURA", 154, 226, 138, 28, C.track, C.text, 9, function()
     fallVerified(SAFE_POS, "zona manual")
 end)
+mkBtn(cpanel, "COPIAR LOG", 8, 258, 284, 24, C.violet, C.text, 9, function()
+    local ok = false
+    if setclipboard then ok = pcall(function() setclipboard(table.concat(logLines, "\n")) end) end
+    addLog("log copiado=" .. tostring(ok))
+end)
 
--- log
+-- log panel
 local logPanel = new("Frame", {Size = UDim2.fromOffset(330, 210), Position = UDim2.new(0.5, -165, 0.5, -105),
     BackgroundColor3 = C.bg, BackgroundTransparency = 0.06, Visible = false, ZIndex = 35}, gui)
 corner(logPanel, 10) stroke(logPanel, C.violet, 1.5)
@@ -623,60 +624,73 @@ local orbLog = new("TextButton", {Size = UDim2.fromOffset(40, 40), Position = UD
 corner(orbLog, 20)
 bind(orbLog.MouseButton1Click, function() logPanel.Visible = not logPanel.Visible end)
 
--- drag simple
-local dragOn, dragStart, dragPos = false, nil, nil
+-- drag (UIS ya declarado, y envuelto en pcall para que NUNCA mate el init)
 local function makeDrag(handle, target)
-    bind(handle.InputBegan, function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-            dragOn = true dragStart = i.Position dragPos = target.Position
-            i.Changed:Connect(function() if i.UserInputState == Enum.UserInputState.End then dragOn = false end end)
-        end
-    end)
-    bind(UIS.InputChanged, function(i)
-        if dragOn and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-            local d = i.Position - dragStart
-            target.Position = UDim2.new(dragPos.X.Scale, dragPos.X.Offset + d.X, dragPos.Y.Scale, dragPos.Y.Offset + d.Y)
-        end
+    pcall(function()
+        local dragOn, dragStart, dragPos = false, nil, nil
+        bind(handle.InputBegan, function(i)
+            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+                dragOn = true dragStart = i.Position dragPos = target.Position
+                i.Changed:Connect(function() if i.UserInputState == Enum.UserInputState.End then dragOn = false end end)
+            end
+        end)
+        bind(UIS.InputChanged, function(i)
+            if dragOn and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+                local d = i.Position - dragStart
+                target.Position = UDim2.new(dragPos.X.Scale, dragPos.X.Offset + d.X, dragPos.Y.Scale, dragPos.Y.Offset + d.Y)
+            end
+        end)
     end)
 end
 makeDrag(chead, rootC)
 
--- loop proximity
+-- ============================ INIT (protegido) ==============================
 local proxOn = false
-task.spawn(function()
-    while alive() do
-        task.wait(0.2)
-        pcall(function()
-            local car, dist = nearestCarWithin(CFG.proxDistance)
-            if car then
-                proxCar = car
-                setT(proxName, car.Name)
-                setT(proxDist, string.format("%.0f studs", dist))
-                setHighlight(car)
-                if not proxOn then
-                    proxOn = true
-                    proxPanel.Visible = true
-                    proxPanel.BackgroundTransparency = 1
-                    proxPanel.Position = UDim2.new(0.5, -120, 1, -90)
-                    TweenService:Create(proxPanel, TweenInfo.new(0.18),
-                        {BackgroundTransparency = 0.1, Position = UDim2.new(0.5, -120, 1, -120)}):Play()
+pcall(function()
+    task.spawn(function()
+        while alive() do
+            task.wait(0.2)
+            pcall(function()
+                local car, dist = nearestCarWithin(CFG.proxDistance)
+                if car then
+                    proxCar = car
+                    setT(proxName, car.Name)
+                    setT(proxDist, string.format("%.0f studs", dist))
+                    setHighlight(car)
+                    if not proxOn then
+                        proxOn = true
+                        proxPanel.Visible = true
+                        proxPanel.BackgroundTransparency = 1
+                        proxPanel.Position = UDim2.new(0.5, -120, 1, -90)
+                        TweenService:Create(proxPanel, TweenInfo.new(0.18),
+                            {BackgroundTransparency = 0.1, Position = UDim2.new(0.5, -120, 1, -120)}):Play()
+                    end
+                else
+                    proxCar = nil
+                    setHighlight(nil)
+                    if proxOn then
+                        proxOn = false
+                        TweenService:Create(proxPanel, TweenInfo.new(0.14), {BackgroundTransparency = 1}):Play()
+                        task.delay(0.15, function() if alive() and not proxOn then proxPanel.Visible = false end end)
+                    end
                 end
-            else
-                proxCar = nil
-                setHighlight(nil)
-                if proxOn then
-                    proxOn = false
-                    TweenService:Create(proxPanel, TweenInfo.new(0.14), {BackgroundTransparency = 1}):Play()
-                    task.delay(0.15, function() if alive() and not proxOn then proxPanel.Visible = false end end)
-                end
-            end
-        end)
-    end
+            end)
+        end
+    end)
+    task.spawn(function()
+        while alive() do
+            task.wait(2)
+            pcall(refreshVic)
+        end
+    end)
+    bind(Players.PlayerAdded, function() task.wait(0.3) if alive() then refreshVic() end end)
+    bind(Players.PlayerRemoving, function(pl)
+        if selectedVictim == pl then selectedVictim = nil end
+        task.wait(0.2) if alive() then refreshVic() end
+    end)
+    refreshVic()
+    addLog("CAOS FIX v8 listo.")
+    addLog("Interact(seat,tecla) = metodo #1 (probado en Dex).")
+    addLog("PassengerSeats buscados en TODO el carro (Body.Taxi).")
 end)
-bind(Players.PlayerRemoving, function(pl) if selectedVictim == pl then selectedVictim = nil end end)
-
-refreshVic()
-addLog("CAOS FIX v7 listo.")
-addLog("Cada boton prueba: prompt -> interact -> sit y loguea el ganador.")
-addLog("fall-TP = VERBATIM (Freefall + ventanas escaladas).")
-print("[V7] cargado · orb CX / LOG")
+print("[V8] cargado · orb CX / LOG")
