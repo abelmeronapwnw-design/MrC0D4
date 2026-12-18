@@ -517,7 +517,7 @@ runTP = function(getPos, label)
     local dest = nil
 
     while alive() and attempt < CFG.attempts do
-        attempt += 1
+        attempt = attempt + 1
         runAttempt = attempt
         if cancel then break end
 
@@ -599,13 +599,14 @@ runTP = function(getPos, label)
 end
 
 -- ============================ UI BASE =======================================
-local old = LP.PlayerGui:FindFirstChild("FallTPGUI")
+local PlayerGui = LP:WaitForChild("PlayerGui")
+local old = PlayerGui:FindFirstChild("FallTPGUI")
 if old then old:Destroy() end
 
 local gui = new("ScreenGui", {
     Name = "FallTPGUI", ResetOnSpawn = false, DisplayOrder = 999999,
     IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-}, LP:WaitForChild("PlayerGui"))
+}, PlayerGui)
 
 orb = new("TextButton", {
     Size = UDim2.fromOffset(46, 46), Position = UDim2.new(1, -54, 0.32, 0),
@@ -2204,7 +2205,7 @@ attachDrag(cxOrb, cxOrb, {
 local accProx, accCars = 0, 0
 bind(RunService.Heartbeat, function(dt)
     if not alive() then return end
-    accProx += dt
+    accProx = accProx + dt
     if accProx >= K.proxRefresh then
         accProx = 0
         local _, h, hrp = getChar()
@@ -2229,7 +2230,7 @@ bind(RunService.Heartbeat, function(dt)
         end
     end
     if cRoot.Visible then
-        accCars += dt
+        accCars = accCars + dt
         if accCars >= K.carPickRefresh then
             accCars = 0
             if selected then vLbl.Text = "victima: " .. selected.Name else vLbl.Text = "victima: ninguna" end
@@ -2358,14 +2359,14 @@ bind(RunService.Heartbeat, function(dt)
     if root.Visible and panel.Visible then
         local boost = running and 2.6 or 1
         for _, s in ipairs(streaks) do
-            s.y += s.sp * boost * dt
+            s.y = s.y + s.sp * boost * dt
             if s.y > 36 then s.y = -14 end
             s.f.Position = UDim2.fromOffset(s.x, math.floor(s.y))
             s.f.BackgroundTransparency = running and 0.45 or 0.75
         end
     end
 
-    accUI += dt
+    accUI = accUI + dt
     if accUI >= 0.08 then
         accUI = 0
         if root.Visible then
@@ -2400,7 +2401,7 @@ bind(RunService.Heartbeat, function(dt)
         end
     end
 
-    accDist += dt
+    accDist = accDist + dt
     if accDist >= 0.5 then
         accDist = 0
         if root.Visible and currentTab == "l" then
