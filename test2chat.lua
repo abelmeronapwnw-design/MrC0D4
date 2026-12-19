@@ -220,7 +220,6 @@ end
 local setStatus
 local runTP
 local showTab, syncAll, gui, hold
-local resetState
 local refreshVic
 local refreshPlaces
 local refreshPlayers
@@ -1486,6 +1485,7 @@ end -- Fin del bloque de construccion de la UI principal
 -- ============================================================
 -- ======================== CAOS KIT ==========================
 -- ============================================================
+local CAOS = (function()
 local logLines, logBox = {}, nil
 local function log(s)
     logLines[#logLines + 1] = tostring(s)
@@ -2392,7 +2392,7 @@ btn(prox, "GUARDAR", 125, 64, 105, 26, C.violet, C.text, 10, 31, function()
 end)
 
 -- ===== RESET AL MORIR =====
-resetState = function()
+local function resetState()
     running, cancel = false, false
     busy, cancelSeq = false, false
     pointer = nil
@@ -2463,6 +2463,37 @@ bind(RunService.Heartbeat, function(dt)
     end
 end)
 
+-- ===== RESET AL MORIR (hook) =====
+local function hookChar(char)
+    local hum = char:WaitForChild("Humanoid", 8)
+    if hum then
+        bind(hum.Died, function()
+            if not alive() then return end
+            busy, cancelSeq = false, true
+            cancel = true
+            if prox then prox.Visible = false end
+            if proxHL then proxHL:Destroy() proxHL = nil end
+            proxCar = nil
+            pointer = nil
+            hold = nil
+            setStatus("Moriste · esperando respawn", "bad")
+        end)
+    end
+    task.wait(0.5)
+    if alive() and resetState then resetState() end
+end
+bind(LP.CharacterAdded, hookChar)
+if LP.Character then task.spawn(hookChar, LP.Character) end
+
+return {
+    log        = log,
+    cRoot      = cRoot,
+    vLbl       = vLbl,
+    clampCaos  = clampCaos,
+    CH2        = CH2,
+}
+end)()
+
 -- Arrastres panel principal
 attachDrag(header, root, {
     kind = "panel",
@@ -2509,32 +2540,11 @@ bind(Players.PlayerRemoving, function(pl)
     if selected == pl then
         selected = nil
         targetLbl.Text = "Objetivo: ninguno"
-        vLbl.Text = "victima: ninguna"
+        CAOS.vLbl.Text = "victima: ninguna"
     end
     task.wait(0.3)
     if alive() then refreshPlayers() if refreshVic then refreshVic() end end
 end)
-
-local function hookChar(char)
-    local hum = char:WaitForChild("Humanoid", 8)
-    if hum then
-        bind(hum.Died, function()
-            if not alive() then return end
-            busy, cancelSeq = false, true
-            cancel = true
-            if prox then prox.Visible = false end
-            if proxHL then proxHL:Destroy() proxHL = nil end
-            proxCar = nil
-            pointer = nil
-            hold = nil
-            setStatus("Moriste · esperando respawn", "bad")
-        end)
-    end
-    task.wait(0.5)
-    if alive() and resetState then resetState() end
-end
-bind(LP.CharacterAdded, hookChar)
-if LP.Character then task.spawn(hookChar, LP.Character) end
 
 local cam = workspace.CurrentCamera
 if cam then
@@ -2544,8 +2554,8 @@ if cam then
         setPanelPos(x, y)
         clampOrb()
         updatePeek()
-        local cx, cy = clampCaos(cRoot.AbsolutePosition.X, cRoot.AbsolutePosition.Y)
-        cRoot.Position = UDim2.fromOffset(cx, cy)
+        local cx, cy = CAOS.clampCaos(CAOS.cRoot.AbsolutePosition.X, CAOS.cRoot.AbsolutePosition.Y)
+        CAOS.cRoot.Position = UDim2.fromOffset(cx, cy)
     end)
 end
 
@@ -2663,7 +2673,7 @@ bind(RunService.Heartbeat, function(dt)
         if selected and not selected.Parent then
             selected = nil
             targetLbl.Text = "Objetivo: ninguno"
-            vLbl.Text = "victima: ninguna"
+            CAOS.vLbl.Text = "victima: ninguna"
             refreshPlayers()
             if refreshVic then refreshVic() end
         end
@@ -2688,7 +2698,7 @@ if type(savedUI) == "table" then
         orb.Position = UDim2.fromOffset(savedUI.ox, savedUI.oy)
     end
 end
-cRoot.Position = UDim2.fromOffset(12, math.max(60, vp0.Y - CH2 - 20))
+CAOS.cRoot.Position = UDim2.fromOffset(12, math.max(60, vp0.Y - CAOS.CH2 - 20))
 task.defer(function()
     task.wait(0.1)
     if not alive() then return end
@@ -2696,12 +2706,11 @@ task.defer(function()
     setPanelPos(x, y)
     clampOrb()
     updatePeek()
-    local cx, cy = clampCaos(cRoot.AbsolutePosition.X, cRoot.AbsolutePosition.Y)
-    cRoot.Position = UDim2.fromOffset(cx, cy)
+    local cx, cy = CAOS.clampCaos(CAOS.cRoot.AbsolutePosition.X, CAOS.cRoot.AbsolutePosition.Y)
+    CAOS.cRoot.Position = UDim2.fromOffset(cx, cy)
 end)
 
 showTab(currentTab == "l" and "l" or currentTab == "a" and "a" or "p")
-showC("rob")
 syncAll()
 refreshPlayers()
 refreshVic()
@@ -2709,9 +2718,7 @@ refreshPlaces()
 refreshCars()
 refreshSteal()
 drawTele()
-setMode("near")
-setStatus("Listo · " .. #places .. " lugares", "idle")
 metaLbl.Text = string.format("int 0/%d  ·  ult --  ·  mejor --", CFG.attempts)
 velChip.Text = "VEL LLEGADA: " .. string.format("%.0f", CFG.landVel)
-log("CAOS v5 · GLASS · reset al morir activo")
+CAOS.log("CAOS v5 · GLASS · reset al morir activo")
 print("[FALL TP + CAOS v5 GLASS] listo")
