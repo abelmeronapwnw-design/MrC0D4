@@ -1,4 +1,4 @@
--- MenuUI - Delta (ASCII source, arte renderizado sin depender de fuentes)
+-- MenuUI - Delta (ASCII source, arte + texto en bloques a la derecha)
 local genv = getgenv and getgenv() or _G
 if genv.__MenuUI_Destroy then pcall(genv.__MenuUI_Destroy) end
 
@@ -59,6 +59,9 @@ local function commas(n)
     local f
     repeat s,f = s:gsub("^(-?%d+)(%d%d%d)","%1,%2") until f == 0
     return s
+end
+local function u3(cp)
+    return string.char(224 + math.floor(cp/4096), 128 + math.floor(cp/64) % 64, 128 + cp % 64)
 end
 
 local B64 = "4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qKA4qGA4qCk4qCk4qCg4qGW4qCy4qOE4qOA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCB4qCQ4qCA4qCA4qCACuKggOKggOKggOKggOKggOKhoOKgtuKjtOKjtuKjhOKggOKggOKggOKigOKjtOKjnuKjvOKjtOKjluKjtuKjvuKht+KjtuKjv+Kjv+Kjt+KipuKhgOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKghOKggOKgieKggOKggOKggOKggArioIDioIDioIDioIDiorjioIDioIDioIDioJniop/ioJvioLTio7bio7/io7/ioJ/ioJnio43ioJHioozioJniorXio53ior/io73ioa7io47ior/ioabioYDioIDioIDioIDioIDioIDioIDioIDioIDioIDioITioIDioIDioILioIHioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qK44qCA4qCA4qCA4qCA4qCA4qKx4qG24qOL4qC/4qO94qO44qGA4qCY4qOO4qKi4qGw4qO34qK/4qOj4qC54qO/4qK44qO/4qK/4qC/4qGm4qOE4qCA4qCA4qCA4qCA4qCA4qCA4qGg4qCA4qCA4qCC4qCC4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKiuOKggOKggOKggOKggOKggOKip+Khv+Kjh+KhheKjv+Kjh+Kgl+KipOKjuOKjv+Kis+KjueKhgOKgs+Kjt+Kju+KjvOKiv+Kjr+Kht+Kjv+KjgeKgkuKgoOKihOKhgOKggOKggOKhgOKggOKggeKghOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIjioIDioIDioIDioIDioIDio7zio7/io6fioY/io7/io7/ior7io6/ioaDio77io7jio7/iob/io6bio5nio7/iornioYfio7/io7fio53ioL/io4Xio4LioYDioIDioKHiooLioITio4jioIDioITioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCH4qCA4qCA4qCA4qCA4qO/4qGf4qO/4qGH4qGP4qO/4qO94qO/4qOn4qK74qGX4qGH4qOH4qOk4qO/4qO/4qO/4qOn4qO/4qO/4qGy4qOt4qOA4qGt4qCb4qCB4qCA4qCA4qOo4qCB4qCJ4qOC4qKE4qCA4qCA4qCA4qCA4qCACuKhhOKggOKggOKggOKggOKguOKggOKggOKggOKggOKiu+Kjv+Kjh+KjpeKjj+KjmOKjv+Kjj+Kgm+Kgu+Kjt+Kgv+Khu+Khm+Kgt+KhveKhv+Kjv+Kjv+Kjv+Kjt+Kgn+Kgk+KgieKgouKihOKhgOKioOKgh+KggOKggOKggOKggeKgq+KiouKggOKggOKggArioIjioqfioIDioIDioIDioIDioofioIDioIDioIDiorjio77io7/io73io7/io4/io7vioLvioIHioqDioIHioIDioIDioIDioJjio7Dio7/io7/iop/iorniorvioIDioIDioIDioIDioIDioIjioZLiooTioYDioIDioIDioIDioIDioIDioIDioJHiooQK4qCA4qCA4qKH4qCA4qCA4qCA4qCY4qGE4qCA4qCA4qK44qOv4qO/4qO/4qO/4qK34qGA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCb4qOp4qO/4qO/4qK/4qO+4qO44qCA4qCA4qCA4qCA4qCA4qCA4qOF4qGg4qCa4qCJ4qCJ4qCB4qCA4qCA4qCA4qKA4qCMCuKggOKggOKgqOKggOKggOKggOKggOKioeKggOKggOKggOKin+Kjv+Kjr+Khn+Kgv+Khn+Kih+KhgOKggOKggOKgkOKggeKigOKitOKgi+KhvOKio+Kjv+Kju+Khj+KggOKggOKggOKjgOKghOKgguKggeKggOKggOKggOKggOKggOKggOKigOKhpOKgguKggArioIDioIDioJDioIDioIDioIDioIDioIDioIfioIDioIDioIjioIriorvio7/io5ziobnioYDioIjioLHioILioKTioJTioKHiorbio73iobfiop/iob/ioJXioJLioIDioInioIHioIDioIDioIDioIDioIDioIDioIDioIDioaDioJDioIHioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCY4qGE4qCA4qCA4qCA4qCA4qK/4qC/4qC/4qK/4qC+4qO94qCA4qCA4qCA4qCA4qCI4qC74qOl4qOD4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qOA4qCk4qCS4qCB4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKgsOKhgOKhgOKggOKggOKggOKggOKggOKggOKggOKgiOKgguKhgOKggOKggOKgkOKgiOKggOKgmeKgs+KgoOKjoOKggOKggOKggOKjgOKgpOKgkuKgieKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioJjioLXioZDioITioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioKDioIDioIDioIDioJjioLbio5bioYnioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCI4qGl4qCI4qCC4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCg4qCA4qCA4qCQ4qCA4qCY4qOn4qGA4qCA4qCA4qCA4qCY4qOn4qOE4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKgmOKhhOKggOKggOKggOKggOKggOKggOKggOKigOKggOKhgOKjgOKhgOKggOKggOKgseKhv+KhhOKggOKigOKjgOKghOKgmeKgteKhhOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioJjioYTioIDioIDioYTioIDioIDioIDioYDiob7io7/iob/ioafioIDioIDioJDio73io7/ioIDio7zio5/io6fioIDioIDioJnio7fio4TioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCY4qGE4qCA4qC54qGG4qCA4qKo4qCg4qCJ4qCJ4qCA4qCQ4qCA4qKA4qCA4qKQ4qO/4qCA4qCZ4qCb4qCK4qCQ4qCA4qOw4qKf4qCb4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKisOKjgOKjgOKju+Kjv+Kjv+Kgv+KjnuKgpOKjpOKjtuKjtuKjpuKjpOKjvuKjv+KggOKigOKjgOKjoOKjtOKjvuKhv+Khj+KggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioJjioInioIHioIDioIjioInioJnioJvioL7ioL/ioL3ioL/ioJ/ioJvioYnioJvioLPio7/io7/ioL/iob/ioJ/ioInioIHioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qGH4qCA4qCA4qCA4qCA4qCA4qCA4qO64qCA4qCA4qCA4qCA4qKg4qGH4qCA4qCA4qKg4qGP4qKx4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKhh+KggOKggOKggOKggOKggOKjoOKgj+KhhuKggOKggOKgkOKgi+KggOKggOKjoOKhn+KggOKjuOKhh+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDiobDioIDioIDioIDioIDioIDiorDioIPioIDioqfioIDioIDioIDioIDioIDiopTioI/ioIDiobTioIPioYfioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qKA4qGg4qCK4qCA4qCA4qCA4qCA4qCA4qCA4qC44qGA4qCA4qO44qCA4qCA4qCA4qCA4qCI4qGG4qCA4qKA4qCH4qCA4qC54qGE4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKhoOKgkuKggeKggOKggOKggOKggOKggOKggOKggOKggOKggOKgieKgieKigeKghOKggOKggOKggOKggOKhh+KggOKguOKhgOKggOKigOKhn+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDiooDioaDioIrioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDio6DioIrioIDioIDioIDioIDioIDio4PioIDioIDioIjioKLioI/ioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qGg4qO74qGE4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCB4qCA4qCA4qCA4qCA4qCA4qCA4qKr4qGE4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKjsOKhv+Kjv+Kjv+KjpuKjhOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKgmOKjp+KhgOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDio7zioI/io7jio7/io7fiorfioJnio7viorbio6Tio4Tio4DiooDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDiooDio6DioL7ioInio7/io4bioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCw4qOP4qCA4qO/4qO/4qGY4qO84qGH4qCA4qCB4qCZ4qCz4qGl4qCI4qCC4qKJ4qOk4qG84qCM4qCA4qCA4qKC4qKQ4qOy4qCP4qCJ4qCB4qCA4qCA4qO94qO/4qGH4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKimeKgk+Kgm+KgmOKjp+KgvuKit+KjhOKggOKggOKggOKgiOKgsuKjouKgqeKjv+KjruKjlOKjkOKguOKgvuKgi+KggOKggOKggOKggOKggOKggOKjv+Kin+Kih+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioLjioIDioIDioIDiorjio6fioIDioLnio4bioIDioIDioIDioIDioIjioqvio7/iobnioKbioIjioIHioIDioIDioIDioIDioIDioIDioIDioIDio7/iooLioJnior/iobfio6bioYDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qKD4qCA4qCA4qCI4qCZ4qCA4qCA4qC74qGE4qCA4qCA4qCA4qCA4qC44qGA4qC54qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qG+4qCQ4qCg4qCA4qC74qCs4qCE4qGS4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKgiOKhhOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKio+KhgOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKhh+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioJjioYTioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIjioYfioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioqDioIHioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCQ4qGA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qKB4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qGI4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKgkeKhhOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKgmOKhgOKggOKggOKggOKggOKggOKggOKggOKggOKigOKgg+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggA=="
@@ -169,6 +172,56 @@ local function artPixels(host, ps, col)
         end
     end
     return runs
+end
+
+-- TEXTO EN BLOQUES: patron ASCII (# lleno, _ mitad baja, ^ mitad alta)
+local BLK_LINES = {
+    "###    ### ######   ######  ######   ######  ######   #####  ",
+    "####  #### ##   ## ##      ##       ##    ## ##   ## ##   ## ",
+    "## #### ## ######  ##      ##   ### ##    ## ##   ## ####### ",
+    "##  ##  ## ##   ## ##      ##    ## ## __ ## ##   ## ##   ## ",
+    "##      ## ##   ##  ######  ######   ######  ######  ##   ## ",
+    "                                        ^^",
+}
+local BLK_COLS = 0
+for _, l in ipairs(BLK_LINES) do
+    if #l > BLK_COLS then BLK_COLS = #l end
+end
+local BLK_W, BLK_H = BLK_COLS * 2, #BLK_LINES * 2
+local BLK_ASCII = table.concat(BLK_LINES, "\n")
+local BLK_RAW
+do
+    local map = { ["#"] = u3(0x2588), ["_"] = u3(0x2584), ["^"] = u3(0x2580), [" "] = " " }
+    local out = {}
+    for i, line in ipairs(BLK_LINES) do
+        local s = {}
+        for j = 1, #line do s[j] = map[line:sub(j,j)] or " " end
+        out[i] = table.concat(s)
+    end
+    BLK_RAW = table.concat(out, "\n")
+end
+local function blockPixels(host, ps, col)
+    local n = 0
+    for ry, line in ipairs(BLK_LINES) do
+        for cx = 1, #line do
+            local ch = line:sub(cx, cx)
+            local top, bot = false, false
+            if ch == "#" then top, bot = true, true
+            elseif ch == "_" then bot = true
+            elseif ch == "^" then top = true end
+            if top or bot then
+                local x = (cx-1) * 2 * ps
+                local y = (ry-1) * 2 * ps
+                if top and bot then
+                    new("Frame", {BackgroundColor3=col, BorderSizePixel=0, Position=UDim2.fromOffset(x,y), Size=UDim2.fromOffset(2*ps, 2*ps)}, host)
+                else
+                    new("Frame", {BackgroundColor3=col, BorderSizePixel=0, Position=UDim2.fromOffset(x, top and y or (y+ps)), Size=UDim2.fromOffset(2*ps, ps)}, host)
+                end
+                n = n + 1
+            end
+        end
+    end
+    return n
 end
 
 local hueNV = new("NumberValue")
@@ -393,7 +446,7 @@ local dot = new("Frame",{Size=UDim2.fromOffset(8,8),BackgroundColor3=Color3.from
 corner(dot,"full")
 TweenService:Create(dot,TweenInfo.new(1,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{BackgroundTransparency=.65}):Play()
 inline(onl,"En linea",11,F.reg,.15,2)
-inline(st,"v0.6",11,F.reg,.15,2)
+inline(st,"v0.7",11,F.reg,.15,2)
 local pingL = inline(st,"-- ms",11,F.reg,.15,3)
 
 local pages = {}
@@ -739,38 +792,92 @@ end
 do
     local p = newPage("arte")
     local c = card(p,"c")
-    label(c,"Arte",14,F.bold,0,{LayoutOrder=1})
-    local info = label(c,"celdas " .. #CELLS .. "  puntos " .. ART_DOTS .. "  lienzo " .. ART_W .. "x" .. ART_H,11,F.reg,.28,{LayoutOrder=2})
+    label(c,"Arte + texto",14,F.bold,0,{LayoutOrder=1})
+    local info = label(c,"",11,F.reg,.28,{LayoutOrder=2})
     local box = new("Frame",{BackgroundColor3=Color3.fromRGB(8,8,12),BorderSizePixel=0,Size=UDim2.new(1,0,0,250),LayoutOrder=3,ClipsDescendants=true},c)
     corner(box,8)
-    local sc = new("ScrollingFrame",{Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=5,ScrollBarImageColor3=Color3.fromRGB(124,92,255),AutomaticCanvasSize=Enum.AutomaticSize.None,CanvasSize=UDim2.new(),ScrollingDirection=Enum.ScrollingDirection.XY},box)
-    local canvas = new("Frame",{BackgroundTransparency=1,Position=UDim2.fromOffset(0,0),Size=UDim2.fromOffset(ART_W*3, ART_H*3)},sc)
-    local runs = artPixels(canvas,3,Color3.fromRGB(205,214,255))
-    sc.CanvasSize = UDim2.fromOffset(ART_W*3, ART_H*3)
-    local txt = new("TextLabel",{BackgroundTransparency=1,Position=UDim2.fromOffset(0,0),Size=UDim2.fromOffset(ART_W*4, ART_H*7),Font=Enum.Font.Code,TextSize=6,LineHeight=1,Text=ART_ASCII,TextColor3=Color3.fromRGB(120,255,170),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=false,Visible=false},sc)
-    local modeBtns = new("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,32),LayoutOrder=4},c)
-    list(modeBtns,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,6)})
-    local usePixels = true
-    local function applyArtMode()
-        canvas.Visible = usePixels
-        txt.Visible = not usePixels
+    local sc = new("ScrollingFrame",{Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=5,ScrollBarImageColor3=Color3.fromRGB(124,92,255),ScrollBarImageTransparency=.25,AutomaticCanvasSize=Enum.AutomaticSize.None,CanvasSize=UDim2.new(),ScrollingDirection=Enum.ScrollingDirection.XY},box)
+    local canvas = new("Frame",{BackgroundTransparency=1,Position=UDim2.fromOffset(0,0),Size=UDim2.new()},sc)
+    local canvasScale = new("UIScale",{Scale=1},canvas)
+
+    local artPix = new("Frame",{BackgroundTransparency=1,Position=UDim2.fromOffset(0,0),Size=UDim2.fromOffset(ART_W*3,ART_H*3)},canvas)
+    local artRuns = artPixels(artPix,3,Color3.fromRGB(205,214,255))
+    local artTxt = new("TextLabel",{BackgroundTransparency=1,Position=UDim2.fromOffset(0,0),Size=UDim2.fromOffset(ART_W*4,ART_H*7),Font=Enum.Font.Code,TextSize=6,LineHeight=1,Text=ART_ASCII,TextColor3=Color3.fromRGB(120,255,170),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=false,Visible=false},canvas)
+
+    local blkPix = new("Frame",{BackgroundTransparency=1,Size=UDim2.fromOffset(BLK_W*3,BLK_H*3)},canvas)
+    local blkRuns = blockPixels(blkPix,3,Color3.fromRGB(255,206,110))
+    local blkTxt = new("TextLabel",{BackgroundTransparency=1,Size=UDim2.fromOffset(BLK_COLS*5,#BLK_LINES*9),Font=Enum.Font.Code,TextSize=8,LineHeight=1,Text=BLK_ASCII,TextColor3=Color3.fromRGB(255,206,110),TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=false,Visible=false},canvas)
+
+    local usePixels, scale, autoFit = true, 1, true
+    local GAP = 30
+    local function layout()
+        local aw, ah, bw, bh
         if usePixels then
-            sc.CanvasSize = UDim2.fromOffset(ART_W*3, ART_H*3)
+            aw, ah = ART_W*3, ART_H*3
+            bw, bh = BLK_W*3, BLK_H*3
         else
-            sc.CanvasSize = UDim2.fromOffset(ART_W*4, ART_H*7)
+            aw, ah = ART_W*4, ART_H*7
+            bw, bh = BLK_COLS*5, #BLK_LINES*9
         end
-        sc.CanvasPosition = Vector2.new(0,0)
-        info.Text = (usePixels and "pixeles" or "ascii") .. "  celdas " .. #CELLS .. "  puntos " .. ART_DOTS .. "  trazos " .. runs
+        artPix.Visible = usePixels
+        blkPix.Visible = usePixels
+        artTxt.Visible = not usePixels
+        blkTxt.Visible = not usePixels
+        artPix.Size = UDim2.fromOffset(aw,ah)
+        artTxt.Size = UDim2.fromOffset(aw,ah)
+        blkPix.Size = UDim2.fromOffset(bw,bh)
+        blkTxt.Size = UDim2.fromOffset(bw,bh)
+        local by = math.max(0, math.floor((ah-bh)/2))
+        blkPix.Position = UDim2.fromOffset(aw+GAP, by)
+        blkTxt.Position = UDim2.fromOffset(aw+GAP, by)
+        local cw, ch = aw+GAP+bw, math.max(ah,bh)
+        canvas.Size = UDim2.fromOffset(cw,ch)
+        canvasScale.Scale = scale
+        sc.CanvasSize = UDim2.fromOffset(math.floor(cw*scale)+8, math.floor(ch*scale)+8)
+        info.Text = (usePixels and "pixeles" or "ascii") .. "  zoom " .. string.format("%.2f", scale) .. "  arte " .. ART_W .. "x" .. ART_H .. " (" .. artRuns .. " trazos)  texto " .. BLK_COLS .. "x" .. #BLK_LINES .. " (" .. blkRuns .. " bloques)"
     end
-    local b1 = Button(modeBtns,"PIXELES",{prim=true,size=UDim2.fromOffset(88,30)},function() usePixels = true applyArtMode() end)
-    b1.LayoutOrder = 1
-    local b2 = Button(modeBtns,"ASCII",{size=UDim2.fromOffset(88,30)},function() usePixels = false applyArtMode() end)
-    b2.LayoutOrder = 2
-    local b3 = Button(modeBtns,"COPIAR",{size=UDim2.fromOffset(88,30)},function()
-        if setclipboard then setclipboard(ART_ASCII) toast("Arte ASCII copiado") else toast("setclipboard no disponible") end
+    local function fit()
+        local w = sc.AbsoluteSize.X
+        if w < 40 then w = 330 end
+        local cw = canvas.Size.X.Offset
+        if cw > 0 then scale = math.clamp((w-10)/cw, .12, 2) end
+        layout()
+    end
+    local function zoom(d)
+        autoFit = false
+        scale = math.clamp(scale + d, .12, 2.5)
+        layout()
+    end
+
+    local ctrl = new("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=4},c)
+    list(ctrl,{FillDirection=Enum.FillDirection.Horizontal,Wraps=true,Padding=UDim.new(0,6)})
+    local function cbtn(txt,prim,order,fn)
+        local b = Button(ctrl,txt,{prim=prim,size=UDim2.fromOffset(86,30)},fn)
+        b.LayoutOrder = order
+        return b
+    end
+    cbtn("PIXELES",true,1,function() usePixels = true layout() if autoFit then fit() end end)
+    cbtn("ASCII",false,2,function() usePixels = false layout() if autoFit then fit() end end)
+    cbtn("AJUSTAR",false,3,function() autoFit = true fit() toast("Ajustado al ancho") end)
+    cbtn("ZOOM -",false,4,function() zoom(-.15) end)
+    cbtn("ZOOM +",false,5,function() zoom(.15) end)
+    cbtn("COPIAR",false,6,function()
+        local txt = ART_RAW .. "\n\n" .. BLK_RAW
+        if setclipboard then setclipboard(txt) toast("Arte + texto copiados") else toast("setclipboard no disponible") end
     end)
-    b3.LayoutOrder = 3
-    applyArtMode()
+    cbtn("GUARDAR",false,7,function()
+        local txt = ART_RAW .. "\n\n" .. BLK_RAW .. "\n\n--- ASCII ---\n" .. ART_ASCII .. "\n\n" .. BLK_ASCII
+        if writefile then writefile("IslandArt.txt", txt) toast("Guardado IslandArt.txt") else toast("writefile no disponible") end
+    end)
+
+    box:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+        if autoFit then fit() end
+    end)
+    layout()
+    task.defer(function()
+        layout()
+        fit()
+    end)
 end
 
 local platL
@@ -778,11 +885,11 @@ do
     local p = newPage("info")
     local c = card(p,"c")
     label(c,"MenuUI - Delta",14,F.bold,0,{LayoutOrder=1})
-    label(c,"Port ASCII para executor. Reales: tema, cristal, lluvia, brillo, sliders, switches, FPS, ping, blur y vibracion con control. El arte se dibuja como pixeles o como texto ASCII, sin depender de la fuente.",11,F.reg,.28,{LayoutOrder=2})
+    label(c,"Port ASCII para executor. Reales: tema, cristal, lluvia, brillo, sliders, switches, FPS, ping, blur y vibracion con control. El arte y el texto en bloques se dibujan como pixeles o como ASCII, sin depender de la fuente.",11,F.reg,.28,{LayoutOrder=2})
     h4(p,"Detalles")
     local r = rows(p)
     local _, v1 = makeRow(r,"Version",nil,80)
-    label(v1,"0.6-delta",13,F.bold,0,{Size=UDim2.fromScale(1,1),AutomaticSize=Enum.AutomaticSize.None,TextXAlignment=Enum.TextXAlignment.Right,TextYAlignment=Enum.TextYAlignment.Center})
+    label(v1,"0.7-delta",13,F.bold,0,{Size=UDim2.fromScale(1,1),AutomaticSize=Enum.AutomaticSize.None,TextXAlignment=Enum.TextXAlignment.Right,TextYAlignment=Enum.TextYAlignment.Center})
     local _, v2 = makeRow(r,"Dispositivo",nil,100)
     platL = label(v2,"PC",13,F.bold,0,{Size=UDim2.fromScale(1,1),AutomaticSize=Enum.AutomaticSize.None,TextXAlignment=Enum.TextXAlignment.Right,TextYAlignment=Enum.TextYAlignment.Center})
 end
