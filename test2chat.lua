@@ -1,4 +1,4 @@
- -- MenuUI - Delta (ASCII, executor-ready) + Arte braille integrado
+ -- MenuUI - Delta (ASCII, executor-ready) + Arte braille renderizado como pixeles
 local genv = getgenv and getgenv() or _G
 if genv.__MenuUI_Destroy then pcall(genv.__MenuUI_Destroy) end
 
@@ -33,7 +33,7 @@ local function corner(par,px) return new("UICorner",{CornerRadius=px=="full" and
 local function pad(par,l,t,r,b) return new("UIPadding",{PaddingLeft=UDim.new(0,l),PaddingTop=UDim.new(0,t),PaddingRight=UDim.new(0,r or l),PaddingBottom=UDim.new(0,b or t)},par) end
 local function commas(n) local s=tostring(math.floor(n+0.5)); local f repeat s,f=s:gsub("^(-?%d+)(%d%d%d)","%1,%2") until f==0 return s end
 
--- ARTE BRAILLE: source ASCII (base64), se decodifica en runtime
+-- ARTE BRAILLE: source ASCII (base64) -> string UTF-8 en runtime
 local B64 = "4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qKA4qGA4qCk4qCk4qCg4qGW4qCy4qOE4qOA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCB4qCQ4qCA4qCA4qCACuKggOKggOKggOKggOKggOKhoOKgtuKjtOKjtuKjhOKggOKggOKggOKigOKjtOKjnuKjvOKjtOKjluKjtuKjvuKht+KjtuKjv+Kjv+Kjt+KipuKhgOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKghOKggOKgieKggOKggOKggOKggArioIDioIDioIDioIDiorjioIDioIDioIDioJniop/ioJvioLTio7bio7/io7/ioJ/ioJnio43ioJHioozioJniorXio53ior/io73ioa7io47ior/ioabioYDioIDioIDioIDioIDioIDioIDioIDioIDioIDioITioIDioIDioILioIHioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qK44qCA4qCA4qCA4qCA4qCA4qKx4qG24qOL4qC/4qO94qO44qGA4qCY4qOO4qKi4qGw4qO34qK/4qOj4qC54qO/4qK44qO/4qK/4qC/4qGm4qOE4qCA4qCA4qCA4qCA4qCA4qCA4qGg4qCA4qCA4qCC4qCC4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKiuOKggOKggOKggOKggOKggOKip+Khv+Kjh+KhheKjv+Kjh+Kgl+KipOKjuOKjv+Kis+KjueKhgOKgs+Kjt+Kju+KjvOKiv+Kjr+Kht+Kjv+KjgeKgkuKgoOKihOKhgOKggOKggOKhgOKggOKggeKghOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIjioIDioIDioIDioIDioIDio7zio7/io6fioY/io7/io7/ior7io6/ioaDio77io7jio7/iob/io6bio5nio7/iornioYfio7/io7fio53ioL/io4Xio4LioYDioIDioKHiooLioITio4jioIDioITioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCH4qCA4qCA4qCA4qCA4qO/4qGf4qO/4qGH4qGP4qO/4qO94qO/4qOn4qK74qGX4qGH4qOH4qOk4qO/4qO/4qO/4qOn4qO/4qO/4qGy4qOt4qOA4qGt4qCb4qCB4qCA4qCA4qOo4qCB4qCJ4qOC4qKE4qCA4qCA4qCA4qCA4qCACuKhhOKggOKggOKggOKggOKguOKggOKggOKggOKggOKiu+Kjv+Kjh+KjpeKjj+KjmOKjv+Kjj+Kgm+Kgu+Kjt+Kgv+Khu+Khm+Kgt+KhveKhv+Kjv+Kjv+Kjv+Kjt+Kgn+Kgk+KgieKgouKihOKhgOKioOKgh+KggOKggOKggOKggeKgq+KiouKggOKggOKggArioIjioqfioIDioIDioIDioIDioofioIDioIDioIDiorjio77io7/io73io7/io4/io7vioLvioIHioqDioIHioIDioIDioIDioJjio7Dio7/io7/iop/iorniorvioIDioIDioIDioIDioIDioIjioZLiooTioYDioIDioIDioIDioIDioIDioIDioJHiooQK4qCA4qCA4qKH4qCA4qCA4qCA4qCY4qGE4qCA4qCA4qK44qOv4qO/4qO/4qO/4qK34qGA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCb4qOp4qO/4qO/4qK/4qO+4qO44qCA4qCA4qCA4qCA4qCA4qCA4qOF4qGg4qCa4qCJ4qCJ4qCB4qCA4qCA4qCA4qKA4qCMCuKggOKggOKgqOKggOKggOKggOKggOKioeKggOKggOKggOKin+Kjv+Kjr+Khn+Kgv+Khn+Kih+KhgOKggOKggOKgkOKggeKigOKitOKgi+KhvOKio+Kjv+Kju+Khj+KggOKggOKggOKjgOKghOKgguKggeKggOKggOKggOKggOKggOKggOKigOKhpOKgguKggArioIDioIDioJDioIDioIDioIDioIDioIDioIfioIDioIDioIjioIriorvio7/io5ziobnioYDioIjioLHioILioKTioJTioKHiorbio73iobfiop/iob/ioJXioJLioIDioInioIHioIDioIDioIDioIDioIDioIDioIDioIDioaDioJDioIHioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCY4qGE4qCA4qCA4qCA4qCA4qK/4qC/4qC/4qK/4qC+4qO94qCA4qCA4qCA4qCA4qCI4qC74qOl4qOD4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qOA4qCk4qCS4qCB4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKgsOKhgOKhgOKggOKggOKggOKggOKggOKggOKggOKgiOKgguKhgOKggOKggOKgkOKgiOKggOKgmeKgs+KgoOKjoOKggOKggOKggOKjgOKgpOKgkuKgieKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioJjioLXioZDioITioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioKDioIDioIDioIDioJjioLbio5bioYnioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCI4qGl4qCI4qCC4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCg4qCA4qCA4qCQ4qCA4qCY4qOn4qGA4qCA4qCA4qCA4qCY4qOn4qOE4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKgmOKhhOKggOKggOKggOKggOKggOKggOKggOKigOKggOKhgOKjgOKhgOKggOKggOKgseKhv+KhhOKggOKigOKjgOKghOKgmeKgteKhhOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioJjioYTioIDioIDioYTioIDioIDioIDioYDiob7io7/iob/ioafioIDioIDioJDio73io7/ioIDio7zio5/io6fioIDioIDioJnio7fio4TioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCY4qGE4qCA4qC54qGG4qCA4qKo4qCg4qCJ4qCJ4qCA4qCQ4qCA4qKA4qCA4qKQ4qO/4qCA4qCZ4qCb4qCK4qCQ4qCA4qOw4qKf4qCb4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKisOKjgOKjgOKju+Kjv+Kjv+Kgv+KjnuKgpOKjpOKjtuKjtuKjpuKjpOKjvuKjv+KggOKigOKjgOKjoOKjtOKjvuKhv+Khj+KggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioJjioInioIHioIDioIjioInioJnioJvioL7ioL/ioL3ioL/ioJ/ioJvioYnioJvioLPio7/io7/ioL/iob/ioJ/ioInioIHioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qGH4qCA4qCA4qCA4qCA4qCA4qCA4qO64qCA4qCA4qCA4qCA4qKg4qGH4qCA4qCA4qKg4qGP4qKx4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKhh+KggOKggOKggOKggOKggOKjoOKgj+KhhuKggOKggOKgkOKgi+KggOKggOKjoOKhn+KggOKjuOKhh+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDiobDioIDioIDioIDioIDioIDiorDioIPioIDioqfioIDioIDioIDioIDioIDiopTioI/ioIDiobTioIPioYfioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qKA4qGg4qCK4qCA4qCA4qCA4qCA4qCA4qCA4qC44qGA4qCA4qO44qCA4qCA4qCA4qCA4qCI4qGG4qCA4qKA4qCH4qCA4qC54qGE4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKhoOKgkuKggeKggOKggOKggOKggOKggOKggOKggOKggOKggOKgieKgieKigeKghOKggOKggOKggOKggOKhh+KggOKguOKhgOKggOKigOKhn+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDiooDioaDioIrioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDio6DioIrioIDioIDioIDioIDioIDio4PioIDioIDioIjioKLioI/ioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qGg4qO74qGE4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCB4qCA4qCA4qCA4qCA4qCA4qCA4qKr4qGE4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKjsOKhv+Kjv+Kjv+KjpuKjhOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKgmOKjp+KhgOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDio7zioI/io7jio7/io7fiorfioJnio7viorbio6Tio4Tio4DiooDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDiooDio6DioL7ioInio7/io4bioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCw4qOP4qCA4qO/4qO/4qGY4qO84qGH4qCA4qCB4qCZ4qCz4qGl4qCI4qCC4qKJ4qOk4qG84qCM4qCA4qCA4qKC4qKQ4qOy4qCP4qCJ4qCB4qCA4qCA4qO94qO/4qGH4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKimeKgk+Kgm+KgmOKjp+KgvuKit+KjhOKggOKggOKggOKgiOKgsuKjouKgqeKjv+KjruKjlOKjkOKguOKgvuKgi+KggOKggOKggOKggOKggOKggOKjv+Kin+Kih+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioLjioIDioIDioIDiorjio6fioIDioLnio4bioIDioIDioIDioIDioIjioqvio7/iobnioKbioIjioIHioIDioIDioIDioIDioIDioIDioIDioIDio7/iooLioJnior/iobfio6bioYDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qKD4qCA4qCA4qCI4qCZ4qCA4qCA4qC74qGE4qCA4qCA4qCA4qCA4qC44qGA4qC54qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qG+4qCQ4qCg4qCA4qC74qCs4qCE4qGS4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKgiOKhhOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKio+KhgOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKhh+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioJjioYTioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIjioYfioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioqDioIHioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCQ4qGA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qKB4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qGI4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKgkeKhhOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKgmOKhgOKggOKggOKggOKggOKggOKggOKggOKggOKigOKgg+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggA=="
 local ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local function b64dec(data)
@@ -48,6 +48,68 @@ local function b64dec(data)
     return table.concat(out)
 end
 local ART = b64dec(B64)
+
+-- iterador de codepoints (utf8 o fallback manual)
+local function codepoints(s)
+    if utf8 and utf8.codes then return utf8.codes(s) end
+    local i = 1
+    return function()
+        if i > #s then return nil end
+        local b = s:byte(i); local cp, n
+        if b < 0x80 then cp, n = b, 1
+        elseif b < 0xE0 then cp, n = b % 0x20, 2
+        elseif b < 0xF0 then cp, n = b % 0x10, 3
+        else cp, n = b % 0x08, 4 end
+        for k = 1, n - 1 do cp = cp * 64 + (s:byte(i + k) % 0x40) end
+        i = i + n
+        return i, cp
+    end
+end
+
+-- Dibuja el braille como pixeles (runs horizontales de Frames). Independiente de la fuente.
+local function buildArt(host, ps, col)
+    ps = ps or 3
+    col = col or Color3.fromRGB(205, 214, 255)
+    local grid, line, cell, maxcell = {}, 0, 0, 0
+    local DOTS = {{0,0},{0,1},{0,2},{1,0},{1,1},{1,2},{0,3},{1,3}}
+    for _, cp in codepoints(ART) do
+        if cp == 10 then
+            line = line + 1; cell = 0
+        else
+            if cp >= 0x2800 and cp <= 0x28FF then
+                local b = cp - 0x2800
+                for i = 0, 7 do
+                    if math.floor(b / 2 ^ i) % 2 == 1 then
+                        local d = DOTS[i + 1]
+                        local px, py = cell * 2 + d[1], line * 4 + d[2]
+                        grid[py] = grid[py] or {}
+                        grid[py][px] = true
+                    end
+                end
+            end
+            cell = cell + 1
+            if cell > maxcell then maxcell = cell end
+        end
+    end
+    local H, W = (line + 1) * 4, maxcell * 2
+    host.Size = UDim2.fromOffset(W * ps, H * ps)
+    for py = 0, H - 1 do
+        local row = grid[py]
+        if row then
+            local x = 0
+            while x < W do
+                if row[x] then
+                    local x0 = x
+                    while x < W and row[x] do x = x + 1 end
+                    new("Frame", {BackgroundColor3=col, BorderSizePixel=0, Position=UDim2.fromOffset(x0*ps, py*ps), Size=UDim2.fromOffset((x-x0)*ps, ps)}, host)
+                else
+                    x = x + 1
+                end
+            end
+        end
+    end
+    return W * ps, H * ps
+end
 
 -- tema
 local hueNV = new("NumberValue"); hueNV.Value=352
@@ -149,7 +211,7 @@ local onl=new("Frame",{BackgroundTransparency=1,Size=UDim2.fromScale(0,1),Automa
 list(onl,{FillDirection=Enum.FillDirection.Horizontal,VerticalAlignment=Enum.VerticalAlignment.Center,Padding=UDim.new(0,6)})
 local dot=new("Frame",{Size=UDim2.fromOffset(8,8),BackgroundColor3=Color3.fromRGB(61,220,132),BorderSizePixel=0,LayoutOrder=1},onl); corner(dot,"full")
 TweenService:Create(dot,TweenInfo.new(1,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{BackgroundTransparency=.65}):Play()
-inline(onl,"En linea",11,F.reg,.15,2); inline(st,"v0.4",11,F.reg,.15,2)
+inline(onl,"En linea",11,F.reg,.15,2); inline(st,"v0.5",11,F.reg,.15,2)
 local pingL=inline(st,"-- ms",11,F.reg,.15,3)
 
 -- widgets
@@ -294,14 +356,16 @@ do local p=newPage("theme")
     switchRow(rf,"Brillo al tocar","La luz sigue tu dedo o cursor",true,function(v) S.sheen=v; if not v then setGlow(false) end end)
     switchRow(rf,"Animaciones","Apagalas para ahorrar bateria",true,function(v) S.anim=v end)
 end
--- PAGINA ARTE (braille decodificado, scroll XY + copiar/guardar)
+-- PAGINA ARTE: braille dibujado como pixeles (no depende de la fuente)
 do local p=newPage("arte")
     local c=card(p,"c")
     label(c,"Arte ASCII (braille)",14,F.bold,0,{LayoutOrder=1})
-    label(c,"Guardado en base64 para mantener el source ASCII; se decodifica al vuelo. Scroll horizontal y vertical.",11,F.reg,.28,{LayoutOrder=2})
+    label(c,"Dibujado como pixeles: la fuente de Roblox no trae glifos braille. Scroll horizontal y vertical.",11,F.reg,.28,{LayoutOrder=2})
     local box=new("Frame",{BackgroundColor3=Color3.fromRGB(8,8,12),BorderSizePixel=0,Size=UDim2.new(1,0,0,230),LayoutOrder=3},c); corner(box,8)
-    local sc=new("ScrollingFrame",{Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,ScrollBarImageColor3=white,ScrollBarImageTransparency=.5,AutomaticCanvasSize=Enum.AutomaticSize.XY,CanvasSize=UDim2.new(),ScrollingDirection=Enum.ScrollingDirection.XY},box)
-    new("TextLabel",{BackgroundTransparency=1,Text=ART,TextColor3=Color3.fromRGB(200,210,255),Font=Enum.Font.Code,TextSize=9,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=false,Size=UDim2.new(),AutomaticSize=Enum.AutomaticSize.XY,LineHeight=1},sc)
+    local sc=new("ScrollingFrame",{Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,ScrollBarImageColor3=white,ScrollBarImageTransparency=.5,AutomaticCanvasSize=Enum.AutomaticSize.None,CanvasSize=UDim2.new(),ScrollingDirection=Enum.ScrollingDirection.XY},box)
+    local canvas=new("Frame",{BackgroundTransparency=1,Size=UDim2.new()},sc)
+    local aw,ah=buildArt(canvas,3,Color3.fromRGB(205,214,255))
+    sc.CanvasSize=UDim2.fromOffset(aw,ah)
     local row=new("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,32),LayoutOrder=4},c); list(row,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,6)})
     local cb=Button(row,"COPIAR",{prim=true,size=UDim2.fromOffset(96,30)},function() if setclipboard then setclipboard(ART); toast("Arte copiado") else toast("setclipboard no disponible") end end); cb.LayoutOrder=1
     local sb=Button(row,"GUARDAR",{size=UDim2.fromOffset(96,30)},function() if writefile then writefile("IslandArt.txt",ART); toast("Guardado IslandArt.txt") else toast("writefile no disponible") end end); sb.LayoutOrder=2
@@ -310,9 +374,9 @@ local platL
 do local p=newPage("info")
     local c=card(p,"c")
     label(c,"MenuUI - Delta",14,F.bold,0,{LayoutOrder=1})
-    label(c,"Port ASCII para executor con arte braille integrado. Reales: tema, cristal, lluvia, brillo, sliders, switches, FPS, ping, blur y vibracion con control.",11,F.reg,.28,{LayoutOrder=2})
+    label(c,"Port ASCII para executor con arte braille dibujado como pixeles. Reales: tema, cristal, lluvia, brillo, sliders, switches, FPS, ping, blur y vibracion con control.",11,F.reg,.28,{LayoutOrder=2})
     h4(p,"Detalles"); local r=rows(p)
-    local _,v1=makeRow(r,"Version",nil,60); label(v1,"0.4-delta",13,F.bold,0,{Size=UDim2.fromScale(1,1),AutomaticSize=Enum.AutomaticSize.None,TextXAlignment=Enum.TextXAlignment.Right,TextYAlignment=Enum.TextYAlignment.Center})
+    local _,v1=makeRow(r,"Version",nil,60); label(v1,"0.5-delta",13,F.bold,0,{Size=UDim2.fromScale(1,1),AutomaticSize=Enum.AutomaticSize.None,TextXAlignment=Enum.TextXAlignment.Right,TextYAlignment=Enum.TextYAlignment.Center})
     local _,v2=makeRow(r,"Dispositivo",nil,100); platL=label(v2,"PC",13,F.bold,0,{Size=UDim2.fromScale(1,1),AutomaticSize=Enum.AutomaticSize.None,TextXAlignment=Enum.TextXAlignment.Right,TextYAlignment=Enum.TextYAlignment.Center})
 end
 
