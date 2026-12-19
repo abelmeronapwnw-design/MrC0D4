@@ -1,10 +1,3 @@
- -- ============================================================================
---  FALL TP v3 + CAOS KIT v5  ·  LIQUID GLASS EDITION  ·  DELTA / MOBILE
---  Lógica completa + UI tipo cristal animado, tema HSL, switches y sheen.
---  Sin sonidos. Seguro contra reinicios y respawn.
--- ============================================================================
-
--- ===== BOOTSTRAP SEGURO (EVITA NIL EN LINEA 1) =====
 local GEN_KEY, CONN_KEY, THEME_KEY = "__FALLTP_GEN", "__FALLTP_CONNS", "__FALLTP_THEME"
 
 if type(_G[CONN_KEY]) == "table" then
