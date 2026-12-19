@@ -1,1306 +1,414 @@
---[[
-	HYBRID TP | semifinal logic + qbg style
-	- Intentos por TP
-	- Rondas / TPs
-	- Intentos infinitos
-	- Rondas infinitas
-	- UI glass estilo qbg
-	- Refactorizado con App para no reventar el límite de locals
-]]
+ -- MenuUI - Delta (ASCII, executor-ready) + Arte braille integrado
+local genv = getgenv and getgenv() or _G
+if genv.__MenuUI_Destroy then pcall(genv.__MenuUI_Destroy) end
 
-local App = {}
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local SoundService = game:GetService("SoundService")
+local Debris = game:GetService("Debris")
+local Stats = game:GetService("Stats")
+local pl = Players.LocalPlayer
+local pg = (gethui and gethui()) or pl:WaitForChild("PlayerGui")
+local old = pg:FindFirstChild("MenuUI_Delta"); if old then old:Destroy() end
 
---==============================================================
--- CORE / LIMPIEZA
---==============================================================
-App.Core = (function()
-	local M = {}
+local CONFIG = { ToggleKey = Enum.KeyCode.M, UseWorldBlur = true, MusicId = "" }
+local S = { sfx=true, hover=false, vib=false, rain=true, sheen=true, anim=true, spin=true, music=true }
+local pack, isOpen, mode, currentTab = "glass", false, "pc", "home"
+local Data = { coins=1250, gems=38 }
+local white, black = Color3.new(1,1,1), Color3.new(0,0,0)
+local F = { reg=Enum.Font.GothamMedium, bold=Enum.Font.GothamBold, black=Enum.Font.GothamBlack }
+local GLYPH = { home="H", bag="B", set="S", drop="D", info="i", art="A", x="X", menu="=", play=">", coin="c", gem="g", sword="s", shield="sh", bolt="!", lock="L", vol="V", mute="M" }
+local DESC = { glass="Cristalino y brillante", minimal="Seco y casi invisible", mech="Reles firmes", cine="Graves pulidos", scifi="Pings y shimmer" }
+local PACK_NAMES = { {"glass","Glass"},{"minimal","Minimal"},{"mech","Mech"},{"cine","Cine"},{"scifi","Sci-fi"} }
+local DEVICE_NAMES = { phone="Telefono", tablet="Tablet", pc="PC", console="Consola" }
 
-	local GEN_KEY = "__HYBRID_TP_GEN"
-	local CONN_KEY = "__HYBRID_TP_CONNS"
+local function new(c,p,par) local o=Instance.new(c); if p then for k,v in pairs(p) do o[k]=v end end; if par then o.Parent=par end; return o end
+local function tween(o,t,g,st,d) if not S.anim then for k,v in pairs(g) do o[k]=v end return nil end local tw=TweenService:Create(o,TweenInfo.new(t,st or Enum.EasingStyle.Quint,d or Enum.EasingDirection.Out),g); tw:Play(); return tw end
+local function list(par,p) local t={SortOrder=Enum.SortOrder.LayoutOrder}; if p then for k,v in pairs(p) do t[k]=v end end; return new("UIListLayout",t,par) end
+local function ord(p) local n=(p:GetAttribute("n") or 0)+1; p:SetAttribute("n",n); return n end
+local function corner(par,px) return new("UICorner",{CornerRadius=px=="full" and UDim.new(1,0) or UDim.new(0,px or 8)},par) end
+local function pad(par,l,t,r,b) return new("UIPadding",{PaddingLeft=UDim.new(0,l),PaddingTop=UDim.new(0,t),PaddingRight=UDim.new(0,r or l),PaddingBottom=UDim.new(0,b or t)},par) end
+local function commas(n) local s=tostring(math.floor(n+0.5)); local f repeat s,f=s:gsub("^(-?%d+)(%d%d%d)","%1,%2") until f==0 return s end
 
-	if type(_G[CONN_KEY]) == "table" then
-		for _, c in ipairs(_G[CONN_KEY]) do
-			pcall(function() c:Disconnect() end)
-		end
-	end
+-- ARTE BRAILLE: source ASCII (base64), se decodifica en runtime
+local B64 = "4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qKA4qGA4qCk4qCk4qCg4qGW4qCy4qOE4qOA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCB4qCQ4qCA4qCA4qCACuKggOKggOKggOKggOKggOKhoOKgtuKjtOKjtuKjhOKggOKggOKggOKigOKjtOKjnuKjvOKjtOKjluKjtuKjvuKht+KjtuKjv+Kjv+Kjt+KipuKhgOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKghOKggOKgieKggOKggOKggOKggArioIDioIDioIDioIDiorjioIDioIDioIDioJniop/ioJvioLTio7bio7/io7/ioJ/ioJnio43ioJHioozioJniorXio53ior/io73ioa7io47ior/ioabioYDioIDioIDioIDioIDioIDioIDioIDioIDioIDioITioIDioIDioILioIHioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qK44qCA4qCA4qCA4qCA4qCA4qKx4qG24qOL4qC/4qO94qO44qGA4qCY4qOO4qKi4qGw4qO34qK/4qOj4qC54qO/4qK44qO/4qK/4qC/4qGm4qOE4qCA4qCA4qCA4qCA4qCA4qCA4qGg4qCA4qCA4qCC4qCC4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKiuOKggOKggOKggOKggOKggOKip+Khv+Kjh+KhheKjv+Kjh+Kgl+KipOKjuOKjv+Kis+KjueKhgOKgs+Kjt+Kju+KjvOKiv+Kjr+Kht+Kjv+KjgeKgkuKgoOKihOKhgOKggOKggOKhgOKggOKggeKghOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIjioIDioIDioIDioIDioIDio7zio7/io6fioY/io7/io7/ior7io6/ioaDio77io7jio7/iob/io6bio5nio7/iornioYfio7/io7fio53ioL/io4Xio4LioYDioIDioKHiooLioITio4jioIDioITioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCH4qCA4qCA4qCA4qCA4qO/4qGf4qO/4qGH4qGP4qO/4qO94qO/4qOn4qK74qGX4qGH4qOH4qOk4qO/4qO/4qO/4qOn4qO/4qO/4qGy4qOt4qOA4qGt4qCb4qCB4qCA4qCA4qOo4qCB4qCJ4qOC4qKE4qCA4qCA4qCA4qCA4qCACuKhhOKggOKggOKggOKggOKguOKggOKggOKggOKggOKiu+Kjv+Kjh+KjpeKjj+KjmOKjv+Kjj+Kgm+Kgu+Kjt+Kgv+Khu+Khm+Kgt+KhveKhv+Kjv+Kjv+Kjv+Kjt+Kgn+Kgk+KgieKgouKihOKhgOKioOKgh+KggOKggOKggOKggeKgq+KiouKggOKggOKggArioIjioqfioIDioIDioIDioIDioofioIDioIDioIDiorjio77io7/io73io7/io4/io7vioLvioIHioqDioIHioIDioIDioIDioJjio7Dio7/io7/iop/iorniorvioIDioIDioIDioIDioIDioIjioZLiooTioYDioIDioIDioIDioIDioIDioIDioJHiooQK4qCA4qCA4qKH4qCA4qCA4qCA4qCY4qGE4qCA4qCA4qK44qOv4qO/4qO/4qO/4qK34qGA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCb4qOp4qO/4qO/4qK/4qO+4qO44qCA4qCA4qCA4qCA4qCA4qCA4qOF4qGg4qCa4qCJ4qCJ4qCB4qCA4qCA4qCA4qKA4qCMCuKggOKggOKgqOKggOKggOKggOKggOKioeKggOKggOKggOKin+Kjv+Kjr+Khn+Kgv+Khn+Kih+KhgOKggOKggOKgkOKggeKigOKitOKgi+KhvOKio+Kjv+Kju+Khj+KggOKggOKggOKjgOKghOKgguKggeKggOKggOKggOKggOKggOKggOKigOKhpOKgguKggArioIDioIDioJDioIDioIDioIDioIDioIDioIfioIDioIDioIjioIriorvio7/io5ziobnioYDioIjioLHioILioKTioJTioKHiorbio73iobfiop/iob/ioJXioJLioIDioInioIHioIDioIDioIDioIDioIDioIDioIDioIDioaDioJDioIHioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCY4qGE4qCA4qCA4qCA4qCA4qK/4qC/4qC/4qK/4qC+4qO94qCA4qCA4qCA4qCA4qCI4qC74qOl4qOD4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qOA4qCk4qCS4qCB4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKgsOKhgOKhgOKggOKggOKggOKggOKggOKggOKggOKgiOKgguKhgOKggOKggOKgkOKgiOKggOKgmeKgs+KgoOKjoOKggOKggOKggOKjgOKgpOKgkuKgieKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioJjioLXioZDioITioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioKDioIDioIDioIDioJjioLbio5bioYnioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCI4qGl4qCI4qCC4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCg4qCA4qCA4qCQ4qCA4qCY4qOn4qGA4qCA4qCA4qCA4qCY4qOn4qOE4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKgmOKhhOKggOKggOKggOKggOKggOKggOKggOKigOKggOKhgOKjgOKhgOKggOKggOKgseKhv+KhhOKggOKigOKjgOKghOKgmeKgteKhhOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioJjioYTioIDioIDioYTioIDioIDioIDioYDiob7io7/iob/ioafioIDioIDioJDio73io7/ioIDio7zio5/io6fioIDioIDioJnio7fio4TioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCY4qGE4qCA4qC54qGG4qCA4qKo4qCg4qCJ4qCJ4qCA4qCQ4qCA4qKA4qCA4qKQ4qO/4qCA4qCZ4qCb4qCK4qCQ4qCA4qOw4qKf4qCb4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKisOKjgOKjgOKju+Kjv+Kjv+Kgv+KjnuKgpOKjpOKjtuKjtuKjpuKjpOKjvuKjv+KggOKigOKjgOKjoOKjtOKjvuKhv+Khj+KggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioJjioInioIHioIDioIjioInioJnioJvioL7ioL/ioL3ioL/ioJ/ioJvioYnioJvioLPio7/io7/ioL/iob/ioJ/ioInioIHioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qGH4qCA4qCA4qCA4qCA4qCA4qCA4qO64qCA4qCA4qCA4qCA4qKg4qGH4qCA4qCA4qKg4qGP4qKx4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKhh+KggOKggOKggOKggOKggOKjoOKgj+KhhuKggOKggOKgkOKgi+KggOKggOKjoOKhn+KggOKjuOKhh+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDiobDioIDioIDioIDioIDioIDiorDioIPioIDioqfioIDioIDioIDioIDioIDiopTioI/ioIDiobTioIPioYfioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qKA4qGg4qCK4qCA4qCA4qCA4qCA4qCA4qCA4qC44qGA4qCA4qO44qCA4qCA4qCA4qCA4qCI4qGG4qCA4qKA4qCH4qCA4qC54qGE4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKhoOKgkuKggeKggOKggOKggOKggOKggOKggOKggOKggOKggOKgieKgieKigeKghOKggOKggOKggOKggOKhh+KggOKguOKhgOKggOKigOKhn+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioIDiooDioaDioIrioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDio6DioIrioIDioIDioIDioIDioIDio4PioIDioIDioIjioKLioI/ioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qGg4qO74qGE4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCB4qCA4qCA4qCA4qCA4qCA4qCA4qKr4qGE4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKjsOKhv+Kjv+Kjv+KjpuKjhOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKgmOKjp+KhgOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDio7zioI/io7jio7/io7fiorfioJnio7viorbio6Tio4Tio4DiooDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDiooDio6DioL7ioInio7/io4bioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCw4qOP4qCA4qO/4qO/4qGY4qO84qGH4qCA4qCB4qCZ4qCz4qGl4qCI4qCC4qKJ4qOk4qG84qCM4qCA4qCA4qKC4qKQ4qOy4qCP4qCJ4qCB4qCA4qCA4qO94qO/4qGH4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKimeKgk+Kgm+KgmOKjp+KgvuKit+KjhOKggOKggOKggOKgiOKgsuKjouKgqeKjv+KjruKjlOKjkOKguOKgvuKgi+KggOKggOKggOKggOKggOKggOKjv+Kin+Kih+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioLjioIDioIDioIDiorjio6fioIDioLnio4bioIDioIDioIDioIDioIjioqvio7/iobnioKbioIjioIHioIDioIDioIDioIDioIDioIDioIDioIDio7/iooLioJnior/iobfio6bioYDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qKD4qCA4qCA4qCI4qCZ4qCA4qCA4qC74qGE4qCA4qCA4qCA4qCA4qC44qGA4qC54qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qG+4qCQ4qCg4qCA4qC74qCs4qCE4qGS4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKgiOKhhOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKio+KhgOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKhh+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggArioIDioIDioIDioIDioIDioIDioJjioYTioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIjioYfioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioqDioIHioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIDioIAK4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCQ4qGA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qKB4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qGI4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCA4qCACuKggOKggOKggOKggOKggOKggOKggOKggOKgkeKhhOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKgmOKhgOKggOKggOKggOKggOKggOKggOKggOKggOKigOKgg+KggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggOKggA=="
+local ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local function b64dec(data)
+    local out, buf, bits = {}, 0, 0
+    for i = 1, #data do
+        local v = ALPHA:find(data:sub(i, i), 1, true)
+        if v then
+            buf = buf * 64 + (v - 1); bits = bits + 6
+            if bits >= 8 then bits = bits - 8; out[#out+1] = string.char(math.floor(buf / 2 ^ bits) % 256); buf = buf % 2 ^ bits end
+        end
+    end
+    return table.concat(out)
+end
+local ART = b64dec(B64)
 
-	_G[CONN_KEY] = {}
-	M.CONNS = _G[CONN_KEY]
-
-	_G[GEN_KEY] = (tonumber(_G[GEN_KEY]) or 0) + 1
-	M.GEN = _G[GEN_KEY]
-
-	function M.bind(sig, fn)
-		if not sig then return nil end
-		local ok, c = pcall(function() return sig:Connect(fn) end)
-		if ok and c then
-			table.insert(M.CONNS, c)
-			return c
-		end
-		return nil
-	end
-
-	function M.alive()
-		return _G[GEN_KEY] == M.GEN
-	end
-
-	return M
-end)()
-
-if not game:IsLoaded() then
-	game.Loaded:Wait()
+-- tema
+local hueNV = new("NumberValue"); hueNV.Value=352
+local themedFns, spinners = {}, {}
+local function hsl(h,s,l) h=(h%360)/360; local v=l+s*math.min(l,1-l); local sv=(v==0) and 0 or 2*(1-l/v); return Color3.fromHSV(h,sv,v) end
+local function K() local h=hueNV.Value; return hsl(h,1,.68),hsl(h+45,1,.62),hsl(h+190,1,.68) end
+local function P() local h=hueNV.Value; return hsl(h,1,.62),hsl(h,.92,.38) end
+local function themed(fn) fn(); table.insert(themedFns,fn) end
+hueNV.Changed:Connect(function() for _,fn in ipairs(themedFns) do fn() end end)
+local function seq2(a,b) return ColorSequence.new(a,b) end
+local function seq4(a,b,c) return ColorSequence.new({ColorSequenceKeypoint.new(0,a),ColorSequenceKeypoint.new(.33,b),ColorSequenceKeypoint.new(.66,c),ColorSequenceKeypoint.new(1,a)}) end
+local VARIANTS = { a={1,2,1}, b={2,1,2}, c={3,1,3} }
+local function stroke(par,variant,thick)
+    local st=new("UIStroke",{Thickness=thick or 1.5,Color=white,ApplyStrokeMode=Enum.ApplyStrokeMode.Border},par)
+    local g=new("UIGradient",nil,st); local v=VARIANTS[variant or "a"]
+    themed(function() local k0,k1,k2=K(); local ks={k0,k1,k2}; g.Color=seq4(ks[v[1]],ks[v[2]],ks[v[3]]) end)
+    table.insert(spinners,g); return st
 end
 
---==============================================================
--- SERVICIOS
---==============================================================
-App.Services = (function()
-	local M = {}
-
-	M.Players = game:GetService("Players")
-	M.RunService = game:GetService("RunService")
-	M.UIS = game:GetService("UserInputService")
-	M.TweenService = game:GetService("TweenService")
-
-	M.LP = M.Players.LocalPlayer
-	if not M.LP then
-		repeat task.wait() until M.Players.LocalPlayer
-		M.LP = M.Players.LocalPlayer
-	end
-
-	return M
-end)()
-
---==============================================================
--- CONFIG
---==============================================================
-App.Config = (function()
-	local M = {}
-
-	M.CFG = {
-		-- Cantidad de intentos por cada TP
-		attempts = 40,
-
-		-- Cantidad de TPs completos / rondas
-		runs = 1,
-
-		-- Si está ON, ignora attempts y reintenta hasta lograrlo
-		infiniteAttempts = true,
-
-		-- Si está ON, repite TPs infinitamente hasta STOP
-		infiniteRuns = false,
-
-		-- Fall
-		height = 80,
-		fallVel = 60,
-		speed = 1.0,
-		preFrames = 2,
-		postFrames = 4,
-		delayMs = 80,
-		offsetY = 4,
-		successDist = 30,
-		landVel = -60,
-		burst = 2,
-		fallsPerAttempt = 1,
-		escalate = true,
-
-		-- Debug
-		debugFall = false,
-
-		-- Tema
-		hue = 195,
-	}
-
-	M.K = {
-		pauseBetweenRuns = 0.75,
-	}
-
-	return M
-end)()
-
---==============================================================
--- ESTADO GLOBAL
---==============================================================
-App.State = {
-	selected = nil,
-	posCache = {},
-
-	running = false,
-	cancel = false,
-
-	attempts = 0,
-	currentRun = 0,
-	successes = 0,
-
-	setStatus = nil,
-}
-
---==============================================================
--- TEMA
---==============================================================
-App.Theme = (function()
-	local M = {}
-
-	function M.hsl(h, s, l)
-		h = (h % 360) / 360
-		local v = l + s * math.min(l, 1 - l)
-		local sv = (v == 0) and 0 or 2 * (1 - l / v)
-		return Color3.fromHSV(h, sv, v)
-	end
-
-	function M.make(hue)
-		hue = hue or 195
-
-		return {
-			void = Color3.fromRGB(8, 10, 18),
-			bg = Color3.fromRGB(14, 18, 30),
-			surface = Color3.fromRGB(22, 27, 44),
-			raise = Color3.fromRGB(31, 38, 60),
-			track = Color3.fromRGB(44, 52, 80),
-			line = Color3.fromRGB(70, 84, 122),
-			text = Color3.fromRGB(238, 243, 255),
-			muted = Color3.fromRGB(156, 168, 198),
-			glass = Color3.fromRGB(20, 26, 44),
-
-			cyan = M.hsl(hue, 1, 0.68),
-			blue = M.hsl(hue + 30, 1, 0.62),
-			violet = M.hsl(hue + 85, 1, 0.70),
-
-			green = Color3.fromRGB(0, 206, 132),
-			red = Color3.fromRGB(255, 76, 96),
-			amber = Color3.fromRGB(255, 187, 56),
-		}
-	end
-
-	M.C = M.make(App.Config.CFG.hue)
-
-	return M
-end)()
-
---==============================================================
--- UI KIT ESTILO QBG
---==============================================================
-App.UIKit = (function()
-	local S = App.Services
-	local Core = App.Core
-	local C = App.Theme.C
-
-	local M = {}
-
-	function M.guiParent()
-		if type(gethui) == "function" then
-			local ok, h = pcall(gethui)
-			if ok and h then return h end
-		end
-
-		local ok, cg = pcall(function()
-			return game:GetService("CoreGui")
-		end)
-
-		if ok and cg then
-			return cg
-		end
-
-		return S.LP:WaitForChild("PlayerGui")
-	end
-
-	function M.new(cls, props, parent)
-		local o = Instance.new(cls)
-
-		if props then
-			for k, v in pairs(props) do
-				o[k] = v
-			end
-		end
-
-		if parent then
-			o.Parent = parent
-		end
-
-		return o
-	end
-
-	function M.corner(p, r)
-		return M.new("UICorner", {
-			CornerRadius = UDim.new(0, r or 8),
-		}, p)
-	end
-
-	function M.pad(p, l, t, r, b)
-		return M.new("UIPadding", {
-			PaddingLeft = UDim.new(0, l or 0),
-			PaddingTop = UDim.new(0, t or 0),
-			PaddingRight = UDim.new(0, r or l or 0),
-			PaddingBottom = UDim.new(0, b or t or 0),
-		}, p)
-	end
-
-	function M.label(parent, text, props)
-		props = props or {}
-
-		return M.new("TextLabel", {
-			BackgroundTransparency = 1,
-			Text = text,
-			TextColor3 = props.color or C.text,
-			TextSize = props.size or 12,
-			Font = props.font or Enum.Font.Gotham,
-			TextXAlignment = props.align or Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextWrapped = props.wrapped == nil and true or props.wrapped,
-			TextTruncate = props.truncate or Enum.TextTruncate.AtEnd,
-			Size = props.size2 or UDim2.new(1, 0, 0, 18),
-			Position = props.pos,
-			AnchorPoint = props.anchor,
-			LayoutOrder = props.order,
-			ZIndex = props.z,
-		}, parent)
-	end
-
-	function M.button(parent, text, props, onClick)
-		props = props or {}
-
-		local b = M.new("TextButton", {
-			AutoButtonColor = false,
-			Text = text,
-			TextColor3 = props.textColor or C.void,
-			TextSize = props.textSize or 12,
-			Font = props.font or Enum.Font.GothamBold,
-			BackgroundColor3 = props.color or C.cyan,
-			BackgroundTransparency = props.transparency or 0,
-			Size = props.size or UDim2.new(1, 0, 0, 30),
-			Position = props.pos,
-			AnchorPoint = props.anchor,
-			LayoutOrder = props.order,
-			ZIndex = props.z or 5,
-		}, parent)
-
-		M.corner(b, props.radius or 8)
-
-		if onClick then
-			Core.bind(b.MouseButton1Click, function()
-				task.spawn(function()
-					local ok, err = pcall(onClick)
-					if not ok and App.State.setStatus then
-						App.State.setStatus("Error: " .. tostring(err), "bad")
-					end
-				end)
-			end)
-		end
-
-		return b
-	end
-
-	function M.card(parent, title)
-		local n = (parent:GetAttribute("CardN") or 0) + 1
-		parent:SetAttribute("CardN", n)
-
-		local c = M.new("Frame", {
-			BackgroundColor3 = C.surface,
-			BackgroundTransparency = 0.16,
-			Size = UDim2.new(1, 0, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			LayoutOrder = n,
-		}, parent)
-
-		M.corner(c, 10)
-		M.pad(c, 10, 8, 10, 8)
-
-		M.new("UIListLayout", {
-			Padding = UDim.new(0, 6),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}, c)
-
-		if title then
-			M.label(c, title, {
-				size = 10,
-				font = Enum.Font.GothamBold,
-				color = C.muted,
-			})
-		end
-
-		return c
-	end
-
-	function M.toggle(parent, text, get, set)
-		local row = M.new("Frame", {
-			BackgroundTransparency = 1,
-			Size = UDim2.new(1, 0, 0, 26),
-		}, parent)
-
-		M.label(row, text, {
-			size2 = UDim2.new(1, -56, 1, 0),
-		})
-
-		local pill = M.new("TextButton", {
-			AutoButtonColor = false,
-			Text = "",
-			Size = UDim2.fromOffset(46, 22),
-			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.new(1, 0, 0.5, 0),
-			BackgroundColor3 = C.track,
-		}, row)
-
-		M.corner(pill, 11)
-
-		local dot = M.new("Frame", {
-			Size = UDim2.fromOffset(16, 16),
-			Position = UDim2.fromOffset(3, 3),
-			BackgroundColor3 = C.muted,
-		}, pill)
-
-		M.corner(dot, 8)
-
-		local function render()
-			local on = get()
-			pill.BackgroundColor3 = on and C.green or C.track
-			dot.Position = UDim2.fromOffset(on and 27 or 3, 3)
-			dot.BackgroundColor3 = on and C.void or C.muted
-		end
-
-		Core.bind(pill.MouseButton1Click, function()
-			set(not get())
-			render()
-		end)
-
-		render()
-
-		return row
-	end
-
-	function M.stepper(parent, text, get, set, min, max, step, fmt)
-		local row = M.new("Frame", {
-			BackgroundTransparency = 1,
-			Size = UDim2.new(1, 0, 0, 30),
-		}, parent)
-
-		M.label(row, text, {
-			size2 = UDim2.new(1, -128, 1, 0),
-		})
-
-		local val = M.label(row, "", {
-			size2 = UDim2.fromOffset(48, 30),
-			anchor = Vector2.new(1, 0.5),
-			pos = UDim2.new(1, -80, 0.5, 0),
-			align = Enum.TextXAlignment.Right,
-			font = Enum.Font.Code,
-			color = C.cyan,
-		})
-
-		local function render()
-			val.Text = string.format(fmt or "%d", get())
-		end
-
-		local function bump(dir)
-			local v = get() + dir * step
-			v = math.clamp(math.floor(v / step + 0.5) * step, min, max)
-			set(v)
-			render()
-		end
-
-		M.button(row, "-", {
-			size = UDim2.fromOffset(24, 24),
-			anchor = Vector2.new(1, 0.5),
-			pos = UDim2.new(1, -48, 0.5, 0),
-			color = C.track,
-			textColor = C.text,
-			radius = 6,
-		}, function()
-			bump(-1)
-		end)
-
-		M.button(row, "+", {
-			size = UDim2.fromOffset(24, 24),
-			anchor = Vector2.new(1, 0.5),
-			pos = UDim2.new(1, -16, 0.5, 0),
-			color = C.track,
-			textColor = C.text,
-			radius = 6,
-		}, function()
-			bump(1)
-		end)
-
-		render()
-
-		return row
-	end
-
-	function M.animatedStroke(parent, thickness)
-		local st = M.new("UIStroke", {
-			Thickness = thickness or 1.6,
-			Color = C.cyan,
-			Transparency = 0.15,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		}, parent)
-
-		local g = M.new("UIGradient", {
-			Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0.00, C.cyan),
-				ColorSequenceKeypoint.new(0.33, C.violet),
-				ColorSequenceKeypoint.new(0.66, C.blue),
-				ColorSequenceKeypoint.new(1.00, C.cyan),
-			}),
-		}, st)
-
-		Core.bind(S.RunService.Heartbeat, function()
-			if Core.alive() and st and st.Parent then
-				g.Rotation = (os.clock() * 45) % 360
-			end
-		end)
-
-		return st, g
-	end
-
-	return M
-end)()
-
---==============================================================
--- PERSONAJE / OBJETIVO
---==============================================================
-App.Char = (function()
-	local S = App.Services
-	local Core = App.Core
-	local State = App.State
-
-	local M = {}
-
-	function M.get()
-		local c = S.LP.Character
-		return c, c and c:FindFirstChildOfClass("Humanoid"), c and c:FindFirstChild("HumanoidRootPart")
-	end
-
-	function M.ready()
-		local c, h, hrp = M.get()
-
-		if not (c and h and hrp) then
-			if State.setStatus then
-				State.setStatus("Sin personaje vivo", "bad")
-			end
-			return false
-		end
-
-		if h.Health <= 0 then
-			if State.setStatus then
-				State.setStatus("Estas muerto", "bad")
-			end
-			return false
-		end
-
-		return true
-	end
-
-	function M.getTargetPos()
-		local pl = State.selected
-
-		if not pl or not pl.Parent then
-			return nil
-		end
-
-		local c = pl.Character
-
-		if c then
-			local p = c:FindFirstChild("HumanoidRootPart")
-				or c:FindFirstChild("UpperTorso")
-				or c:FindFirstChild("Head")
-
-			if p then
-				return p.Position
-			end
-		end
-
-		return State.posCache[pl.UserId]
-	end
-
-	-- Cache de posiciones de jugadores
-	task.spawn(function()
-		while Core.alive() do
-			task.wait(0.25)
-
-			for _, pl in ipairs(S.Players:GetPlayers()) do
-				if pl ~= S.LP and pl.Character then
-					local hrp = pl.Character:FindFirstChild("HumanoidRootPart")
-					if hrp then
-						State.posCache[pl.UserId] = hrp.Position
-					end
-				end
-			end
-		end
-	end)
-
-	-- Reset básico al reaparecer
-	if S.LP.CharacterAdded then
-		Core.bind(S.LP.CharacterAdded, function()
-			State.cancel = true
-			State.running = false
-			State.attempts = 0
-			State.currentRun = 0
-			State.successes = 0
-			State.posCache = {}
-
-			if State.setStatus then
-				State.setStatus("Reaparecido · listo", "idle")
-			end
-		end)
-	end
-
-	return M
-end)()
-
---==============================================================
--- TP LOGIC
---==============================================================
-App.TP = (function()
-	local S = App.Services
-	local Core = App.Core
-	local CFG = App.Config.CFG
-	local K = App.Config.K
-	local State = App.State
-	local Char = App.Char
-
-	local M = {}
-
-	local function frames(base)
-		return math.max(1, math.floor(base / math.max(0.1, CFG.speed) + 0.5))
-	end
-
-	local function setRunStatus(txt, kind)
-		if State.setStatus then
-			State.setStatus(txt, kind or "run")
-		end
-	end
-
-	function M.run(getPos, label)
-		if State.running then
-			setRunStatus("Ya hay un TP en curso", "run")
-			return false
-		end
-
-		local first = getPos()
-		if not first then
-			setRunStatus("Destino no disponible", "bad")
-			return false
-		end
-
-		State.running = true
-		State.cancel = false
-		State.attempts = 0
-
-		local success = false
-		local attempt = 0
-		local bestDist = math.huge
-		local lastDist = math.huge
-
-		local maxAttempts = CFG.infiniteAttempts and math.huge or math.max(1, CFG.attempts)
-
-		while Core.alive() and not State.cancel and attempt < maxAttempts do
-			attempt = attempt + 1
-			State.attempts = attempt
-
-			local dest = getPos()
-			if not dest then
-				break
-			end
-
-			local c, h, hrp = Char.get()
-			if not (c and h and hrp) or h.Health <= 0 then
-				break
-			end
-
-			local curDist = (hrp.Position - dest).Magnitude
-			if curDist < CFG.successDist then
-				success = true
-				lastDist = curDist
-				bestDist = math.min(bestDist, curDist)
-				break
-			end
-
-			-- FALL: subir y tirar velocidad hacia abajo
-			local fallOk = true
-
-			for f = 1, math.max(1, CFG.fallsPerAttempt) do
-				local cf, hf, hrpf = Char.get()
-
-				if not (cf and hf and hrpf) then
-					fallOk = false
-					break
-				end
-
-				local upPos = hrpf.Position + Vector3.new(0, CFG.height, 0)
-
-				if CFG.debugFall then
-					print(string.format(
-						"[FALL] %s | intento %d | subiendo %d studs | vel -%d",
-						label,
-						attempt,
-						CFG.height,
-						CFG.fallVel
-					))
-				end
-
-				pcall(function()
-					cf:PivotTo(CFrame.new(upPos))
-				end)
-
-				pcall(function()
-					hrpf.AssemblyLinearVelocity = Vector3.new(0, -CFG.fallVel, 0)
-				end)
-
-				if f < CFG.fallsPerAttempt then
-					for _ = 1, frames(CFG.preFrames) do
-						S.RunService.Heartbeat:Wait()
-					end
-				end
-			end
-
-			if not fallOk then
-				break
-			end
-
-			-- Espera previa al TP
-			local preMul = 1
-
-			if CFG.escalate then
-				if attempt <= 10 then
-					preMul = 1
-				elseif attempt <= 20 then
-					preMul = 2
-				elseif attempt <= 30 then
-					preMul = 4
-				else
-					preMul = 6
-				end
-			end
-
-			for _ = 1, frames(CFG.preFrames * preMul) do
-				S.RunService.Heartbeat:Wait()
-			end
-
-			-- TP burst
-			local aim = dest + Vector3.new(0, CFG.offsetY, 0)
-			local cf = CFrame.new(aim)
-
-			local cb, hb, hrpb = Char.get()
-			if not (cb and hb and hrpb) then
-				break
-			end
-
-			for b = 1, math.max(1, CFG.burst) do
-				pcall(function()
-					cb:PivotTo(cf)
-				end)
-
-				pcall(function()
-					hrpb.CFrame = cf
-					hrpb.AssemblyLinearVelocity = Vector3.new(0, CFG.landVel, 0)
-					hrpb.AssemblyAngularVelocity = Vector3.zero
-				end)
-
-				if b < CFG.burst then
-					S.RunService.Heartbeat:Wait()
-				end
-			end
-
-			-- Espera posterior al TP
-			local postMul = 1
-
-			if CFG.escalate then
-				if attempt <= 15 then
-					postMul = 1
-				elseif attempt <= 30 then
-					postMul = 5 / 3
-				else
-					postMul = 8 / 3
-				end
-			end
-
-			for _ = 1, frames(CFG.postFrames * postMul) do
-				S.RunService.Heartbeat:Wait()
-			end
-
-			-- Medir distancia real después del TP
-			local _, _, hrpNow = Char.get()
-			if not hrpNow then
-				break
-			end
-
-			lastDist = (hrpNow.Position - aim).Magnitude
-			bestDist = math.min(bestDist, lastDist)
-
-			setRunStatus(string.format(
-				"%s | intento %s | dist %.0f",
-				label,
-				CFG.infiniteAttempts
-					and string.format("%d∞", attempt)
-					or string.format("%d/%d", attempt, CFG.attempts),
-				lastDist
-			), "run")
-
-			if lastDist < CFG.successDist then
-				success = true
-				break
-			end
-
-			if CFG.delayMs > 0 then
-				task.wait((CFG.delayMs / 1000) / math.max(0.1, CFG.speed))
-			end
-		end
-
-		State.running = false
-
-		if State.cancel then
-			setRunStatus(string.format("TP cancelado | intentos %d", attempt), "bad")
-		elseif success then
-			setRunStatus(string.format("TP EXITOSO | dist %.0f", lastDist), "ok")
-		else
-			setRunStatus(string.format("TP FALLIDO | mejor %.0f", bestDist), "bad")
-		end
-
-		return success
-	end
-
-	function M.runMany(getPos, label)
-		local runCount = 0
-		local maxRuns = CFG.infiniteRuns and math.huge or math.max(1, CFG.runs)
-
-		State.cancel = false
-		State.successes = 0
-
-		while Core.alive() and not State.cancel and runCount < maxRuns do
-			runCount = runCount + 1
-			State.currentRun = runCount
-
-			setRunStatus(string.format(
-				"TP %s | %s",
-				CFG.infiniteRuns
-					and string.format("%d∞", runCount)
-					or string.format("%d/%d", runCount, CFG.runs),
-				label
-			), "run")
-
-			local ok = M.run(getPos, label)
-
-			if not ok then
-				break
-			end
-
-			State.successes = State.successes + 1
-
-			if not State.cancel and runCount < maxRuns then
-				task.wait(K.pauseBetweenRuns)
-			end
-		end
-
-		if State.cancel then
-			setRunStatus("Secuencia cancelada", "bad")
-		elseif State.successes > 0 then
-			setRunStatus(string.format("Terminado | %d TP exitosos", State.successes), "ok")
-		end
-	end
-
-	return M
-end)()
-
---==============================================================
--- UI PRINCIPAL
---==============================================================
-App.UI = (function()
-	local S = App.Services
-	local Core = App.Core
-	local CFG = App.Config.CFG
-	local State = App.State
-	local Theme = App.Theme
-	local Kit = App.UIKit
-	local Char = App.Char
-	local TP = App.TP
-	local C = Theme.C
-
-	local M = {}
-
-	local parent = Kit.guiParent()
-
-	local old = parent:FindFirstChild("HybridTPGUI")
-	if old then
-		old:Destroy()
-	end
-
-	local gui = Kit.new("ScreenGui", {
-		Name = "HybridTPGUI",
-		ResetOnSpawn = false,
-		DisplayOrder = 999999,
-		IgnoreGuiInset = true,
-		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-	}, parent)
-
-	if type(syn) == "table" and type(syn.protect_gui) == "function" then
-		pcall(syn.protect_gui, gui)
-	end
-
-	----------------------------------------------------------
-	-- PANEL
-	----------------------------------------------------------
-	local panel = Kit.new("Frame", {
-		Name = "Panel",
-		Size = UDim2.fromOffset(320, 520),
-		Position = UDim2.fromOffset(16, 60),
-		BackgroundColor3 = C.glass,
-		BackgroundTransparency = 0.10,
-		Active = true,
-	}, gui)
-
-	Kit.corner(panel, 16)
-	Kit.animatedStroke(panel, 1.6)
-
-	local header = Kit.new("Frame", {
-		Size = UDim2.new(1, 0, 0, 36),
-		BackgroundColor3 = C.raise,
-		BackgroundTransparency = 0.08,
-		Active = true,
-	}, panel)
-
-	Kit.corner(header, 14)
-	Kit.pad(header, 10, 0, 10, 0)
-
-	Kit.label(header, "HYBRID TP | QBG", {
-		size = 13,
-		font = Enum.Font.GothamBold,
-		size2 = UDim2.new(1, -80, 1, 0),
-	})
-
-	local openBtn = Kit.button(gui, "TP", {
-		size = UDim2.fromOffset(46, 46),
-		pos = UDim2.new(1, -56, 0.32, 0),
-		color = C.glass,
-		textColor = C.text,
-		transparency = 0.12,
-		radius = 23,
-		z = 30,
-	}, function()
-		panel.Visible = true
-		openBtn.Visible = false
-	end)
-
-	openBtn.Visible = false
-
-	Kit.button(header, "X", {
-		size = UDim2.fromOffset(24, 24),
-		anchor = Vector2.new(1, 0.5),
-		pos = UDim2.new(1, -8, 0.5, 0),
-		color = C.track,
-		textColor = C.muted,
-		textSize = 11,
-	}, function()
-		panel.Visible = false
-		openBtn.Visible = true
-	end)
-
-	local statusLbl = Kit.label(panel, "Listo", {
-		size = 12,
-		font = Enum.Font.GothamBold,
-		color = C.cyan,
-		size2 = UDim2.new(1, -20, 0, 20),
-		pos = UDim2.fromOffset(10, 42),
-		wrapped = false,
-		truncate = Enum.TextTruncate.AtEnd,
-	})
-
-	function State.setStatus(txt, kind)
-		if not statusLbl then
-			return
-		end
-
-		statusLbl.Text = txt
-
-		local col = C.cyan
-
-		if kind == "ok" then
-			col = C.green
-		elseif kind == "bad" then
-			col = C.red
-		elseif kind == "run" then
-			col = C.amber
-		end
-
-		statusLbl.TextColor3 = col
-	end
-
-	local scroll = Kit.new("ScrollingFrame", {
-		Size = UDim2.new(1, -16, 1, -76),
-		Position = UDim2.fromOffset(8, 68),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 4,
-		ScrollBarImageColor3 = C.cyan,
-		ScrollBarImageTransparency = 0.25,
-		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ElasticBehavior = Enum.ElasticBehavior.Never,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		CanvasSize = UDim2.new(),
-	}, panel)
-
-	Kit.new("UIListLayout", {
-		Padding = UDim.new(0, 8),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}, scroll)
-
-	local function addCard(title)
-		return Kit.card(scroll, title)
-	end
-
-	----------------------------------------------------------
-	-- OBJETIVO
-	----------------------------------------------------------
-	local targetCard = addCard("OBJETIVO")
-
-	local targetLbl = Kit.label(targetCard, "Objetivo: ninguno", {
-		size = 12,
-		font = Enum.Font.GothamBold,
-		color = C.amber,
-		size2 = UDim2.new(1, 0, 0, 20),
-	})
-
-	Kit.button(targetCard, "LIMPIAR OBJETIVO", {
-		size = UDim2.new(1, 0, 0, 26),
-		color = C.track,
-		textColor = C.muted,
-		textSize = 11,
-	}, function()
-		State.selected = nil
-		targetLbl.Text = "Objetivo: ninguno"
-		State.setStatus("Objetivo limpiado", "idle")
-	end)
-
-	local search = Kit.new("TextBox", {
-		Size = UDim2.new(1, 0, 0, 26),
-		BackgroundColor3 = C.surface,
-		BackgroundTransparency = 0.12,
-		TextColor3 = C.text,
-		Text = "",
-		PlaceholderText = "Buscar jugador...",
-		PlaceholderColor3 = C.muted,
-		TextSize = 12,
-		Font = Enum.Font.Gotham,
-		ClearTextOnFocus = false,
-	}, targetCard)
-
-	Kit.corner(search, 8)
-	Kit.pad(search, 8, 0, 8, 0)
-
-	local playerList = Kit.new("ScrollingFrame", {
-		Size = UDim2.new(1, 0, 0, 130),
-		BackgroundColor3 = C.bg,
-		BackgroundTransparency = 0.35,
-		BorderSizePixel = 0,
-		ScrollBarThickness = 4,
-		ScrollBarImageColor3 = C.cyan,
-		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ElasticBehavior = Enum.ElasticBehavior.Never,
-		AutomaticCanvasSize = Enum.AutomaticSize.None,
-		CanvasSize = UDim2.new(),
-	}, targetCard)
-
-	Kit.corner(playerList, 8)
-
-	local playerListLayout = Kit.new("UIListLayout", {
-		Padding = UDim.new(0, 4),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	}, playerList)
-
-	Kit.pad(playerList, 4, 4, 4, 4)
-
-	local function refreshPlayers()
-		for _, ch in ipairs(playerList:GetChildren()) do
-			if ch:IsA("TextButton") then
-				ch:Destroy()
-			end
-		end
-
-		local filter = string.lower(search.Text or "")
-		local order = 0
-
-		for _, pl in ipairs(S.Players:GetPlayers()) do
-			if pl ~= S.LP then
-				local name = string.lower(pl.Name)
-				local disp = string.lower(pl.DisplayName or pl.Name)
-
-				if filter == ""
-					or string.find(name, filter, 1, true)
-					or string.find(disp, filter, 1, true) then
-
-					order = order + 1
-					local isSelected = State.selected == pl
-
-					local b = Kit.button(playerList, pl.DisplayName .. " @" .. pl.Name, {
-						size = UDim2.new(1, 0, 0, 24),
-						color = isSelected and C.green or C.raise,
-						textColor = isSelected and C.void or C.text,
-						textSize = 11,
-						font = isSelected and Enum.Font.GothamBold or Enum.Font.Gotham,
-						order = order,
-					}, function()
-						State.selected = pl
-						targetLbl.Text = "Objetivo: " .. pl.Name
-						State.setStatus("Objetivo fijado: " .. pl.Name, "idle")
-						refreshPlayers()
-					end)
-
-					b.TextXAlignment = Enum.TextXAlignment.Left
-				end
-			end
-		end
-
-		task.defer(function()
-			playerList.CanvasSize = UDim2.fromOffset(0, playerListLayout.AbsoluteContentSize.Y)
-		end)
-	end
-
-	Core.bind(search:GetPropertyChangedSignal("Text"), refreshPlayers)
-
-	Core.bind(S.Players.PlayerAdded, function()
-		task.wait(0.3)
-		if Core.alive() then
-			refreshPlayers()
-		end
-	end)
-
-	Core.bind(S.Players.PlayerRemoving, function(pl)
-		if State.selected == pl then
-			State.selected = nil
-			targetLbl.Text = "Objetivo: ninguno"
-			State.setStatus("El jugador salio", "bad")
-		end
-
-		task.wait(0.3)
-
-		if Core.alive() then
-			refreshPlayers()
-		end
-	end)
-
-	----------------------------------------------------------
-	-- ACCIONES
-	----------------------------------------------------------
-	local actionCard = addCard("ACCIONES")
-
-	Kit.button(actionCard, "INICIAR TP SPAM FALL", {
-		size = UDim2.new(1, 0, 0, 34),
-		color = C.green,
-		textColor = C.void,
-		textSize = 13,
-	}, function()
-		if not Char.ready() then
-			return
-		end
-
-		if not State.selected then
-			State.setStatus("Elige un jugador primero", "bad")
-			return
-		end
-
-		State.cancel = false
-
-		task.spawn(function()
-			TP.runMany(function()
-				return Char.getTargetPos()
-			end, State.selected.Name)
-		end)
-	end)
-
-	Kit.button(actionCard, "STOP / CANCELAR", {
-		size = UDim2.new(1, 0, 0, 30),
-		color = C.red,
-		textColor = C.text,
-	}, function()
-		State.cancel = true
-		State.setStatus("Cancelando...", "bad")
-	end)
-
-	Kit.button(actionCard, "FALL MANUAL", {
-		size = UDim2.new(1, 0, 0, 28),
-		color = C.violet,
-		textColor = C.text,
-		textSize = 11,
-	}, function()
-		local c, h, hrp = Char.get()
-
-		if not (c and hrp) then
-			State.setStatus("Sin personaje", "bad")
-			return
-		end
-
-		c:PivotTo(CFrame.new(hrp.Position + Vector3.new(0, CFG.height, 0)))
-		hrp.AssemblyLinearVelocity = Vector3.new(0, -CFG.fallVel, 0)
-
-		State.setStatus("Fall manual aplicado", "ok")
-	end)
-
-	----------------------------------------------------------
-	-- TP / INTENTOS / RONDAS
-	----------------------------------------------------------
-	local tpCard = addCard("TP / INTENTOS")
-
-	Kit.label(tpCard, "Intentos infinitos: sube y reintenta hasta llegar. Solo se detiene con STOP o si no hay destino.", {
-		size = 10,
-		color = C.muted,
-		size2 = UDim2.new(1, 0, 0, 26),
-		wrapped = true,
-	})
-
-	Kit.toggle(tpCard, "Intentos infinitos", function()
-		return CFG.infiniteAttempts
-	end, function(v)
-		CFG.infiniteAttempts = v
-		State.setStatus("Intentos infinitos: " .. (v and "ON" or "OFF"), "idle")
-	end)
-
-	Kit.stepper(tpCard, "Intentos por TP", function()
-		return CFG.attempts
-	end, function(v)
-		CFG.attempts = v
-	end, 1, 999, 1, "%d")
-
-	Kit.label(tpCard, "Rondas = cuantas veces hace el TP completo.", {
-		size = 10,
-		color = C.muted,
-		size2 = UDim2.new(1, 0, 0, 18),
-		wrapped = true,
-	})
-
-	Kit.toggle(tpCard, "Rondas infinitas", function()
-		return CFG.infiniteRuns
-	end, function(v)
-		CFG.infiniteRuns = v
-		State.setStatus("Rondas infinitas: " .. (v and "ON" or "OFF"), "idle")
-	end)
-
-	Kit.stepper(tpCard, "Rondas / TPs", function()
-		return CFG.runs
-	end, function(v)
-		CFG.runs = v
-	end, 1, 999, 1, "%d")
-
-	----------------------------------------------------------
-	-- FALL / AJUSTES
-	----------------------------------------------------------
-	local fallCard = addCard("FALL / AJUSTES")
-
-	Kit.toggle(fallCard, "Escalado progresivo", function()
-		return CFG.escalate
-	end, function(v)
-		CFG.escalate = v
-	end)
-
-	Kit.toggle(fallCard, "Debug fall en consola", function()
-		return CFG.debugFall
-	end, function(v)
-		CFG.debugFall = v
-	end)
-
-	Kit.stepper(fallCard, "Altura", function()
-		return CFG.height
-	end, function(v)
-		CFG.height = v
-	end, 10, 400, 5, "%d")
-
-	Kit.stepper(fallCard, "Velocidad caida", function()
-		return CFG.fallVel
-	end, function(v)
-		CFG.fallVel = v
-	end, 0, 220, 5, "%d")
-
-	Kit.stepper(fallCard, "Rapidez", function()
-		return CFG.speed
-	end, function(v)
-		CFG.speed = v
-	end, 0.25, 4, 0.05, "%.2fx")
-
-	Kit.stepper(fallCard, "Frames antes", function()
-		return CFG.preFrames
-	end, function(v)
-		CFG.preFrames = v
-	end, 1, 12, 1, "%d")
-
-	Kit.stepper(fallCard, "Frames despues", function()
-		return CFG.postFrames
-	end, function(v)
-		CFG.postFrames = v
-	end, 1, 20, 1, "%d")
-
-	Kit.stepper(fallCard, "Espera ms", function()
-		return CFG.delayMs
-	end, function(v)
-		CFG.delayMs = v
-	end, 0, 1000, 10, "%dms")
-
-	Kit.stepper(fallCard, "Offset Y", function()
-		return CFG.offsetY
-	end, function(v)
-		CFG.offsetY = v
-	end, 0, 20, 1, "%d")
-
-	Kit.stepper(fallCard, "Distancia exito", function()
-		return CFG.successDist
-	end, function(v)
-		CFG.successDist = v
-	end, 5, 120, 1, "%d")
-
-	Kit.stepper(fallCard, "Rafaga", function()
-		return CFG.burst
-	end, function(v)
-		CFG.burst = v
-	end, 1, 6, 1, "%d")
-
-	Kit.stepper(fallCard, "Vel llegada", function()
-		return CFG.landVel
-	end, function(v)
-		CFG.landVel = v
-	end, -200, 0, 5, "%d")
-
-	----------------------------------------------------------
-	-- DRAG PANEL
-	----------------------------------------------------------
-	local dragInput, dragStart, startPos
-
-	Core.bind(header.InputBegan, function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch then
-
-			dragInput = input
-			dragStart = input.Position
-			startPos = panel.Position
-
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End
-					or input.UserInputState == Enum.UserInputState.Cancel then
-					dragInput = nil
-				end
-			end)
-		end
-	end)
-
-	Core.bind(S.UIS.InputChanged, function(input)
-		if dragInput and input == dragInput then
-			local delta = input.Position - dragStart
-
-			local x = startPos.X.Offset + delta.X
-			local y = startPos.Y.Offset + delta.Y
-
-			local cam = workspace.CurrentCamera
-			local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-
-			x = math.clamp(x, -panel.AbsoluteSize.X + 50, vp.X - 50)
-			y = math.clamp(y, 0, vp.Y - 50)
-
-			panel.Position = UDim2.fromOffset(math.floor(x + 0.5), math.floor(y + 0.5))
-		end
-	end)
-
-	----------------------------------------------------------
-	-- INIT
-	----------------------------------------------------------
-	refreshPlayers()
-	State.setStatus("Listo", "idle")
-
-	return M
-end)()
-
-print("[HYBRID TP] listo | Intentos infinitos y rondas agregados")
+-- sonido
+local uiGroup=new("SoundGroup",{Name="MenuUI_SFX",Volume=.4},SoundService)
+local musicGroup=new("SoundGroup",{Name="MenuUI_Music",Volume=.7},SoundService)
+local soundFolder=new("Folder",{Name="MenuUI_Sounds"},SoundService)
+local bank={}
+local function play(ev,vol) if not S.sfx or (ev=="hov" and not S.hover) then return end local b=bank[pack] and bank[pack][ev]; if not b then return end local s=b:Clone(); s.Volume=vol or 1; s.Parent=soundFolder; s:Play(); Debris:AddItem(s,2) end
+local music=new("Sound",{Name="Music",SoundId=CONFIG.MusicId,Looped=true,Volume=1,SoundGroup=musicGroup},SoundService)
+if CONFIG.MusicId~="" then music:Play() end
+local function setMusic(v) S.music=v; if CONFIG.MusicId~="" then if v then music:Play() else music:Pause() end end end
+local function buzz(sec) if not S.vib then return end pcall(function() local H=game:GetService("HapticService"); local g1=Enum.UserInputType.Gamepad1; if H:IsVibrationSupported(g1) then H:SetMotor(g1,Enum.VibrationMotor.Small,.6); task.delay(sec,function() pcall(function() H:SetMotor(g1,Enum.VibrationMotor.Small,0) end) end) end end) end
+
+-- raiz
+local gui=new("ScreenGui",{Name="MenuUI_Delta",ResetOnSpawn=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,DisplayOrder=10},pg)
+local root=new("Frame",{Name="Root",BackgroundTransparency=1,Size=UDim2.fromScale(1,1)},gui)
+local uiScale=new("UIScale",nil,root)
+local function rescale() local vp=gui.AbsoluteSize; if vp.X<10 or vp.Y<10 then return end local s=math.clamp(math.min(vp.X/560,vp.Y/400),.6,2.2); uiScale.Scale=s; root.Size=UDim2.fromScale(1/s,1/s) end
+local toastL=new("TextLabel",{AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,.96,0),AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.new(),BackgroundColor3=Color3.fromRGB(10,4,6),BackgroundTransparency=1,TextTransparency=1,Font=F.bold,TextSize=13,TextColor3=white,Text="",ZIndex=20},root)
+pad(toastL,14,8); corner(toastL,8)
+local toastTok=0
+local function toast(m) toastTok=toastTok+1; local t=toastTok; toastL.Text=m; tween(toastL,.25,{BackgroundTransparency=.2,TextTransparency=0}); task.delay(1.4,function() if t==toastTok then tween(toastL,.3,{BackgroundTransparency=1,TextTransparency=1}) end end) end
+
+-- componentes
+local function label(par,txt,size,font,trans,props) local l=new("TextLabel",{BackgroundTransparency=1,Text=txt,TextColor3=white,TextTransparency=trans or 0,Font=font or F.reg,TextSize=size or 14,TextXAlignment=Enum.TextXAlignment.Left,TextWrapped=true,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y},par); if props then for k,v in pairs(props) do l[k]=v end end; return l end
+local function inline(par,txt,size,font,trans,order) return label(par,txt,size,font,trans,{Size=UDim2.new(),AutomaticSize=Enum.AutomaticSize.XY,TextWrapped=false,LayoutOrder=order or 0}) end
+local function icon(par,name,size,props) local o=new("TextLabel",{BackgroundTransparency=1,Text=GLYPH[name] or "?",TextSize=size-2,Font=F.bold,TextColor3=white,Size=UDim2.fromOffset(size,size)},par); if props then for k,v in pairs(props) do o[k]=v end end; return o end
+local center={AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5)}
+local function fx(b) local sc=new("UIScale",nil,b); b.MouseEnter:Connect(function() tween(sc,.2,{Scale=1.05},Enum.EasingStyle.Back); play("hov") end); b.MouseLeave:Connect(function() tween(sc,.2,{Scale=1},Enum.EasingStyle.Back) end); b.MouseButton1Down:Connect(function() tween(sc,.1,{Scale=.95}) end); b.MouseButton1Up:Connect(function() tween(sc,.2,{Scale=1},Enum.EasingStyle.Back) end) end
+local function isPress(i) return i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch end
+local function ripple(b,pos) local a,sz,s=b.AbsolutePosition,b.AbsoluteSize,uiScale.Scale; local c=new("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset((pos.X-a.X)/s,(pos.Y-a.Y)/s),Size=UDim2.new(),BackgroundColor3=white,BackgroundTransparency=.65,BorderSizePixel=0,ZIndex=2},b); corner(c,"full"); local d=math.max(sz.X,sz.Y)/s*2; tween(c,.6,{Size=UDim2.fromOffset(d,d),BackgroundTransparency=1},Enum.EasingStyle.Quad); Debris:AddItem(c,.7) end
+
+-- panel cristal
+local panel=new("Frame",{Name="Panel",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.72,.82),BackgroundTransparency=1,Visible=false},root)
+corner(panel,10); local panelStroke=stroke(panel,"a",2); panelStroke.Transparency=1
+local content=new("CanvasGroup",{Name="Content",Position=UDim2.fromOffset(2,2),Size=UDim2.new(1,-4,1,-4),BackgroundTransparency=1,GroupTransparency=1},panel); corner(content,8)
+local scrim=new("Frame",{BackgroundColor3=black,BorderSizePixel=0,Size=UDim2.fromScale(1,1)},content)
+local tint=new("Frame",{BackgroundColor3=white,BorderSizePixel=0,Size=UDim2.fromScale(1,1)},content)
+local tintG=new("UIGradient",{Rotation=45},tint)
+themed(function() local h=hueNV.Value; tintG.Color=seq2(hsl(h,1,.34),hsl(h,.9,.10)) end)
+local sheen=new("Frame",{BackgroundColor3=white,BorderSizePixel=0,Size=UDim2.fromScale(1,1)},content)
+new("UIGradient",{Rotation=90,Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.84),NumberSequenceKeypoint.new(.34,1),NumberSequenceKeypoint.new(1,1)})},sheen)
+local function setGlass(t) tint.BackgroundTransparency=t; scrim.BackgroundTransparency=1-(.06+(1-t)*.4) end
+setGlass(.6)
+local rainBox=new("Frame",{BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=1},content)
+local drops={}
+for i=1,40 do local l=6+math.random()*10; local f=new("Frame",{BorderSizePixel=0,BackgroundColor3=white,BackgroundTransparency=.75+math.random()*.13,Size=UDim2.fromOffset(1,l),Rotation=8,ZIndex=1},rainBox); drops[i]={f=f,l=l,v=40+math.random()*70,x=math.random(),y=math.random()*400} end
+themed(function() local c=hsl(hueNV.Value,1,.82); for _,d in ipairs(drops) do d.f.BackgroundColor3=c end end)
+local glowBox=new("Frame",{BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=1},content)
+local glowRings={}
+for _,r in ipairs({{170,.965},{120,.96},{78,.955},{40,.95}}) do local c=new("Frame",{AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(r[1],r[1]),BackgroundColor3=white,BackgroundTransparency=1,BorderSizePixel=0},glowBox); corner(c,"full"); table.insert(glowRings,{f=c,t=r[2]}) end
+local glowOn=false
+local function setGlow(v) if v==glowOn then return end glowOn=v; for _,r in ipairs(glowRings) do tween(r.f,.3,{BackgroundTransparency=v and r.t or 1}) end end
+
+-- cabecera
+local header=new("Frame",{Name="Header",BackgroundTransparency=1,Size=UDim2.new(1,0,0,52),ZIndex=2},content)
+new("Frame",{BackgroundColor3=white,BackgroundTransparency=.88,BorderSizePixel=0,AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,1)},header)
+local brand=new("Frame",{BackgroundTransparency=1,Position=UDim2.fromOffset(14,0),Size=UDim2.fromScale(0,1),AutomaticSize=Enum.AutomaticSize.X},header)
+list(brand,{FillDirection=Enum.FillDirection.Horizontal,VerticalAlignment=Enum.VerticalAlignment.Center,Padding=UDim.new(0,8)})
+local logo=new("Frame",{Size=UDim2.fromOffset(28,28),BackgroundColor3=white,BorderSizePixel=0,LayoutOrder=1},brand); corner(logo,8)
+local logoG=new("UIGradient",{Rotation=45},logo); themed(function() local p1,p2=P(); logoG.Color=seq2(p1,p2) end); stroke(logo,"a",1.2); icon(logo,"bolt",16,center)
+local logoScale=new("UIScale",nil,logo)
+local title=inline(brand,"Menu",16,F.black,0,2)
+local right=new("Frame",{BackgroundTransparency=1,AnchorPoint=Vector2.new(1,.5),Position=UDim2.new(1,-12,.5,0),Size=UDim2.fromScale(0,1),AutomaticSize=Enum.AutomaticSize.X},header)
+list(right,{FillDirection=Enum.FillDirection.Horizontal,VerticalAlignment=Enum.VerticalAlignment.Center,HorizontalAlignment=Enum.HorizontalAlignment.Right,Padding=UDim.new(0,8)})
+local counters={}
+local function chip(par,ico,key,variant,order) local c=new("Frame",{BackgroundColor3=black,BackgroundTransparency=.72,BorderSizePixel=0,Size=UDim2.fromOffset(0,26),AutomaticSize=Enum.AutomaticSize.X,LayoutOrder=order},par); corner(c,"full"); pad(c,9,0); list(c,{FillDirection=Enum.FillDirection.Horizontal,VerticalAlignment=Enum.VerticalAlignment.Center,Padding=UDim.new(0,6)}); stroke(c,variant,1); icon(c,ico,14).LayoutOrder=1; local t=inline(c,"0",13,F.bold,0,2); table.insert(counters,{label=t,key=key}) end
+chip(right,"coin","coins","b",1); chip(right,"gem","gems","c",2)
+local function roundBtn(par,order) local b=new("TextButton",{Text="",AutoButtonColor=false,Size=UDim2.fromOffset(32,32),BackgroundColor3=white,BorderSizePixel=0,LayoutOrder=order},par); corner(b,8); fx(b); return b end
+local soundBtn=roundBtn(right,3); soundBtn.BackgroundTransparency=.88; local soundIcon=icon(soundBtn,"vol",16,center)
+local closeBtn=roundBtn(right,4); new("UIGradient",{Rotation=90,Color=seq2(Color3.fromRGB(255,107,107),Color3.fromRGB(214,40,57))},closeBtn); icon(closeBtn,"x",16,center)
+
+-- nav / body / foot
+local nav=new("Frame",{Name="Nav",BackgroundColor3=black,BackgroundTransparency=.86,BorderSizePixel=0,ZIndex=2},content); pad(nav,8,10)
+local navList=list(nav,{Padding=UDim.new(0,3)})
+local body=new("ScrollingFrame",{Name="Body",BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,ScrollBarImageColor3=white,ScrollBarImageTransparency=.6,AutomaticCanvasSize=Enum.AutomaticSize.Y,CanvasSize=UDim2.new(),ScrollingDirection=Enum.ScrollingDirection.Y,ZIndex=2},content); pad(body,14,14,18,14)
+local foot=new("Frame",{Name="Foot",BackgroundTransparency=1,AnchorPoint=Vector2.new(0,1),Position=UDim2.fromScale(0,1),Size=UDim2.new(1,0,0,26),ZIndex=2},content)
+new("Frame",{BackgroundColor3=white,BackgroundTransparency=.88,BorderSizePixel=0,Size=UDim2.new(1,0,0,1)},foot)
+local st=new("Frame",{BackgroundTransparency=1,Position=UDim2.fromOffset(14,0),Size=UDim2.fromScale(0,1),AutomaticSize=Enum.AutomaticSize.X},foot)
+list(st,{FillDirection=Enum.FillDirection.Horizontal,VerticalAlignment=Enum.VerticalAlignment.Center,Padding=UDim.new(0,12)})
+local onl=new("Frame",{BackgroundTransparency=1,Size=UDim2.fromScale(0,1),AutomaticSize=Enum.AutomaticSize.X,LayoutOrder=1},st)
+list(onl,{FillDirection=Enum.FillDirection.Horizontal,VerticalAlignment=Enum.VerticalAlignment.Center,Padding=UDim.new(0,6)})
+local dot=new("Frame",{Size=UDim2.fromOffset(8,8),BackgroundColor3=Color3.fromRGB(61,220,132),BorderSizePixel=0,LayoutOrder=1},onl); corner(dot,"full")
+TweenService:Create(dot,TweenInfo.new(1,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{BackgroundTransparency=.65}):Play()
+inline(onl,"En linea",11,F.reg,.15,2); inline(st,"v0.4",11,F.reg,.15,2)
+local pingL=inline(st,"-- ms",11,F.reg,.15,3)
+
+-- widgets
+local pages={}
+local function newPage(id) local p=new("CanvasGroup",{Name=id,BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,Visible=false,GroupTransparency=1},body); list(p,{Padding=UDim.new(0,10)}); pad(p,3,3); pages[id]=p; return p end
+local function h4(par,txt) local l=label(par,txt,12,F.bold,.2,{LayoutOrder=ord(par)}); pad(l,4,4,0,0); return l end
+local function rows(par) local r=new("Frame",{BackgroundColor3=black,BackgroundTransparency=.8,BorderSizePixel=0,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=ord(par)},par); corner(r,8); list(r); return r end
+local function makeRow(par,title,sub,ctrlW)
+    if (par:GetAttribute("n") or 0)>0 then new("Frame",{BackgroundColor3=white,BackgroundTransparency=.9,BorderSizePixel=0,Size=UDim2.new(1,0,0,1),LayoutOrder=ord(par)},par) end
+    local row=new("Frame",{Name=title,BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=ord(par)},par); pad(row,14,10)
+    local lblBox=new("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,-(ctrlW+12),0,0),AutomaticSize=Enum.AutomaticSize.Y},row); list(lblBox)
+    label(lblBox,title,14,F.bold,0,{LayoutOrder=1}); if sub then label(lblBox,sub,11,F.reg,.28,{LayoutOrder=2}) end
+    local val=new("Frame",{BackgroundTransparency=1,AnchorPoint=Vector2.new(1,.5),Position=UDim2.fromScale(1,.5),Size=UDim2.fromOffset(ctrlW,32)},row)
+    return row,val
+end
+local function Switch(par,init,name,cb)
+    local on=init
+    local b=new("TextButton",{Text="",AutoButtonColor=false,Size=UDim2.fromOffset(46,24),BackgroundColor3=white,BackgroundTransparency=.78,BorderSizePixel=0},par); corner(b,"full")
+    local g=new("UIGradient",nil,b)
+    local knob=new("Frame",{Size=UDim2.fromOffset(18,18),Position=UDim2.fromOffset(3,3),BackgroundColor3=white,BorderSizePixel=0},b); corner(knob,"full")
+    local function paint() if on then local p1=P(); local _,k1=K(); g.Color=seq2(p1,k1) else g.Color=seq2(white,white) end end
+    themed(paint)
+    local function render(anim) local pos=on and UDim2.fromOffset(25,3) or UDim2.fromOffset(3,3); local bt=on and 0 or .78; if anim then tween(knob,.25,{Position=pos},Enum.EasingStyle.Back); tween(b,.2,{BackgroundTransparency=bt}) else knob.Position=pos; b.BackgroundTransparency=bt end; paint() end
+    render(false)
+    b.Activated:Connect(function() on=not on; render(true); toast(name..": "..(on and "ON" or "OFF")); if cb then cb(on) end; play(on and "on" or "off"); buzz(.03) end)
+    return {btn=b,set=function(v) on=v; render(true) end}
+end
+local function switchRow(par,title,sub,init,cb) local row,val=makeRow(par,title,sub,50); local sw=Switch(val,init,title,cb); sw.btn.AnchorPoint=Vector2.new(1,.5); sw.btn.Position=UDim2.fromScale(1,.5); return sw,row end
+local function Slider(par,min,max,step,init,fmt,cb,onEnd)
+    local box=new("Frame",{BackgroundTransparency=1,Size=UDim2.fromScale(1,1)},par)
+    local out=label(box,fmt(init),13,F.bold,0,{Size=UDim2.new(0,44,1,0),AnchorPoint=Vector2.new(1,0),Position=UDim2.fromScale(1,0),AutomaticSize=Enum.AutomaticSize.None,TextXAlignment=Enum.TextXAlignment.Right,TextYAlignment=Enum.TextYAlignment.Center,TextWrapped=false})
+    local area=new("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,-52,1,0)},box)
+    local track=new("Frame",{BackgroundColor3=black,BackgroundTransparency=.6,BorderSizePixel=0,AnchorPoint=Vector2.new(0,.5),Position=UDim2.fromScale(0,.5),Size=UDim2.new(1,0,0,6)},area); corner(track,"full")
+    local fill=new("Frame",{BackgroundColor3=white,BorderSizePixel=0,Size=UDim2.fromScale(0,1)},track); corner(fill,"full")
+    local fg=new("UIGradient",nil,fill); themed(function() local p1=P(); local _,k1=K(); fg.Color=seq2(p1,k1) end)
+    local knob=new("Frame",{AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(16,16),BackgroundColor3=white,BorderSizePixel=0,ZIndex=2},track); corner(knob,"full")
+    local hit=new("TextButton",{Text="",AutoButtonColor=false,BackgroundTransparency=1,AnchorPoint=Vector2.new(0,.5),Position=UDim2.fromScale(0,.5),Size=UDim2.new(1,0,0,30),ZIndex=3},area)
+    local value,dragging=init,false
+    local function render(v) local t=(v-min)/(max-min); fill.Size=UDim2.fromScale(t,1); knob.Position=UDim2.fromScale(t,.5); out.Text=fmt(v) end
+    local function fromX(x) local w=track.AbsoluteSize.X; if w<=0 then return end local t=math.clamp((x-track.AbsolutePosition.X)/w,0,1); local n=math.floor(t*(max-min)/step+.5); local v=min+n*step; if v~=value then value=v; render(v); if cb then cb(v) end end end
+    hit.InputBegan:Connect(function(i) if isPress(i) then dragging=true; body.ScrollingEnabled=false; fromX(i.Position.X) end end)
+    UIS.InputChanged:Connect(function(i) if dragging and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==Enum.UserInputType.Touch) then fromX(i.Position.X) end end)
+    UIS.InputEnded:Connect(function(i) if dragging and isPress(i) then dragging=false; body.ScrollingEnabled=true; if onEnd then onEnd(value) end end end)
+    render(init)
+end
+local function Segmented(par,options,selected,cb)
+    local box=new("Frame",{BackgroundColor3=black,BackgroundTransparency=.72,BorderSizePixel=0,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y},par); corner(box,8); pad(box,3,3)
+    list(box,{FillDirection=Enum.FillDirection.Horizontal,Wraps=true,Padding=UDim.new(0,3)})
+    local btns,sel={},selected
+    local function paint() local p1,p2=P(); for id,o in pairs(btns) do local on=id==sel; o.b.BackgroundTransparency=on and 0 or 1; o.g.Color=seq2(p1,p2); o.l.TextTransparency=on and 0 or .2 end end
+    for i,opt in ipairs(options) do
+        local b=new("TextButton",{Text="",AutoButtonColor=false,BackgroundColor3=white,BackgroundTransparency=1,BorderSizePixel=0,Size=UDim2.fromOffset(0,28),AutomaticSize=Enum.AutomaticSize.X,LayoutOrder=i},box); corner(b,6); pad(b,12,0)
+        local g=new("UIGradient",{Rotation=45},b)
+        local l=label(b,opt[2],13,F.bold,.2,{Size=UDim2.fromScale(0,1),AutomaticSize=Enum.AutomaticSize.X,TextWrapped=false,TextXAlignment=Enum.TextXAlignment.Center})
+        btns[opt[1]]={b=b,g=g,l=l}
+        b.Activated:Connect(function() sel=opt[1]; paint(); if cb then cb(opt[1],opt[2]) end; play("click",.8); buzz(.01) end)
+    end
+    themed(paint)
+end
+local function Button(par,txt,o,onClick)
+    o=o or {}
+    local b=new("TextButton",{Text="",AutoButtonColor=false,BackgroundColor3=white,BorderSizePixel=0,ClipsDescendants=true,BackgroundTransparency=o.prim and 0 or .9,Size=o.size or UDim2.fromOffset(96,34)},par); corner(b,8)
+    local g=new("UIGradient",{Rotation=45},b)
+    themed(function() if o.prim then local p1,p2=P(); g.Color=seq2(p1,p2) else g.Color=seq2(white,white) end end)
+    new("UIGradient",{Rotation=90,Transparency=NumberSequence.new(.78,1)},new("Frame",{BackgroundColor3=white,BorderSizePixel=0,Size=UDim2.fromScale(1,.55)},b))
+    label(b,txt,13,F.bold,0,{Size=UDim2.fromScale(1,1),AutomaticSize=Enum.AutomaticSize.None,TextXAlignment=Enum.TextXAlignment.Center,TextYAlignment=Enum.TextYAlignment.Center,TextWrapped=false,ZIndex=3})
+    fx(b)
+    b.InputBegan:Connect(function(i) if isPress(i) then ripple(b,i.Position) end end)
+    b.Activated:Connect(function() play(o.prim and "ok" or "click",o.prim and 1 or .8); buzz(.01); if onClick then onClick() end end)
+    return b
+end
+local bars={}
+local function Progress(par,frac,size,props) local tr=new("Frame",{BackgroundColor3=black,BackgroundTransparency=.65,BorderSizePixel=0,Size=size,ClipsDescendants=true},par); if props then for k,v in pairs(props) do tr[k]=v end end; corner(tr,"full"); local fl=new("Frame",{BackgroundColor3=white,BorderSizePixel=0,Size=UDim2.fromScale(frac,1)},tr); corner(fl,"full"); local g=new("UIGradient",nil,fl); themed(function() local p1=P(); local _,k1=K(); g.Color=seq2(p1,k1) end); table.insert(bars,{f=fl,frac=frac}); return tr end
+local function card(par,variant,fixed) local c=new("Frame",{BackgroundColor3=white,BorderSizePixel=0,LayoutOrder=ord(par)},par); if not fixed then c.Size=UDim2.new(1,0,0,0); c.AutomaticSize=Enum.AutomaticSize.Y end; corner(c,8); new("UIGradient",{Rotation=70,Transparency=NumberSequence.new(.84,.96)},c); stroke(c,variant,1.5); pad(c,12,10); local lay=list(c,{Padding=UDim.new(0,3)}); return c,lay end
+local function grid(par,w,h) local g=new("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=ord(par)},par); new("UIGridLayout",{CellSize=UDim2.fromOffset(w,h),CellPadding=UDim2.fromOffset(10,10),SortOrder=Enum.SortOrder.LayoutOrder},g); return g end
+local function statCard(par,variant,title,key,text) local c=card(par,variant,true); label(c,title,11,F.reg,.28,{LayoutOrder=1}); if key then local t=label(c,"0",18,F.bold,0,{LayoutOrder=2}); table.insert(counters,{label=t,key=key}) else label(c,text,18,F.bold,0,{LayoutOrder=2}) end end
+
+-- paginas
+do local p=newPage("home")
+    local hero=new("Frame",{BackgroundColor3=black,BackgroundTransparency=.8,BorderSizePixel=0,Size=UDim2.new(1,0,0,86),LayoutOrder=ord(p)},p); corner(hero,8); stroke(hero,"a",1.5)
+    local av=new("Frame",{AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,14,.5,0),Size=UDim2.fromOffset(42,42),BackgroundColor3=white,BorderSizePixel=0},hero); corner(av,"full")
+    local avG=new("UIGradient",{Rotation=45},av); themed(function() local p1,p2=P(); avG.Color=seq2(p1,p2) end)
+    label(av,string.upper(string.sub(pl.DisplayName,1,1)),18,F.black,0,{Size=UDim2.fromScale(1,1),AutomaticSize=Enum.AutomaticSize.None,TextXAlignment=Enum.TextXAlignment.Center,TextYAlignment=Enum.TextYAlignment.Center})
+    local who=new("Frame",{BackgroundTransparency=1,AnchorPoint=Vector2.new(0,.5),Position=UDim2.new(0,68,.5,0),Size=UDim2.new(1,-68-14-96-10,0,0),AutomaticSize=Enum.AutomaticSize.Y},hero); list(who,{Padding=UDim.new(0,3)})
+    label(who,"Hola, "..pl.DisplayName,14,F.bold,0,{LayoutOrder=1}); label(who,"Nivel 12",11,F.reg,.28,{LayoutOrder=2})
+    Progress(who,.64,UDim2.new(1,0,0,7)).LayoutOrder=3; label(who,"640 / 1000 XP",11,F.reg,.28,{LayoutOrder=4})
+    local play1=Button(hero,"Jugar",{prim=true,size=UDim2.fromOffset(96,36)},function() toast("Jugar (conecta tu juego)") end)
+    play1.AnchorPoint=Vector2.new(1,.5); play1.Position=UDim2.new(1,-14,.5,0)
+    h4(p,"Atajos rapidos"); local r1=rows(p)
+    switchRow(r1,"Notificaciones","Avisos de misiones y eventos",true)
+    switchRow(r1,"Chat del juego","Mensajes de otros jugadores",true)
+    switchRow(r1,"Subtitulos","Texto para los dialogos",false)
+    local gr=grid(p,112,58); statCard(gr,"b","Monedas","coins"); statCard(gr,"c","Gemas","gems"); statCard(gr,"a","Racha",nil,"5 dias")
+end
+local fpsLabel, sfxSw
+do local p=newPage("set")
+    h4(p,"Sonido"); local rs=rows(p)
+    switchRow(rs,"Musica","Banda sonora del juego",true,function(v) setMusic(v) end)
+    local _,vVol=makeRow(rs,"Volumen","Disponible con la musica activa",170)
+    Slider(vVol,0,100,1,70,function(v) return tostring(math.floor(v+.5)) end,function(v) musicGroup.Volume=v/100 end)
+    sfxSw=switchRow(rs,"Sonidos de interfaz","Clics, switches y avisos",true,function(v) S.sfx=v end)
+    h4(p,"Estilo de sonido"); local ru=rows(p)
+    local _,vUi=makeRow(ru,"Volumen de interfaz","Bajo y parejo",170)
+    Slider(vUi,0,100,1,40,function(v) return tostring(math.floor(v+.5)) end,function(v) uiGroup.Volume=v/100 end,function() play("click") end)
+    local rStyle,vStyle,styleSub=makeRow(ru,"Estilo",DESC.glass,0)
+    vStyle.Size=UDim2.new(1,0,0,0); vStyle.AutomaticSize=Enum.AutomaticSize.Y; vStyle.AnchorPoint=Vector2.zero; vStyle.Position=UDim2.new(0,0,0,0)
+    Segmented(vStyle,PACK_NAMES,"glass",function(id,name) pack=id; toast("Estilo: "..name) end)
+    switchRow(ru,"Sonido al pasar","Casi inaudible, solo con mouse",false,function(v) S.hover=v end)
+    h4(p,"Graficos"); local rg=rows(p)
+    switchRow(rg,"Sombras","Mas realismo, mas consumo",true,function(v) Lighting.GlobalShadows=v end)
+    switchRow(rg,"Particulas","Humo, chispas y polvo",false)
+    local _,vQ=makeRow(rg,"Calidad","Ajusta el rendimiento",0)
+    vQ.Size=UDim2.new(1,0,0,0); vQ.AutomaticSize=Enum.AutomaticSize.Y; vQ.AnchorPoint=Vector2.zero; vQ.Position=UDim2.new(0,0,0,0)
+    Segmented(vQ,{{"low","Baja"},{"mid","Media"},{"high","Alta"}},"mid")
+    h4(p,"Controles"); local rc=rows(p)
+    switchRow(rc,"Vibracion","Vibra al tocar (solo con control)",false,function(v) S.vib=v; buzz(.05) end)
+    switchRow(rc,"Mostrar FPS","Contador en pantalla",false,function(v) if fpsLabel then fpsLabel.Visible=v end end)
+end
+local swatches,themeName={},nil
+local THEMES={{"Rojo",352},{"Naranja",22},{"Ambar",42},{"Verde",145},{"Turquesa",178},{"Azul",215},{"Violeta",265},{"Rosa",322}}
+do local p=newPage("theme")
+    h4(p,"Color del tema"); local rt=rows(p)
+    local box=new("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=ord(rt)},rt); pad(box,12,12); list(box,{Padding=UDim.new(0,8)})
+    local sg=new("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,0),AutomaticSize=Enum.AutomaticSize.Y,LayoutOrder=1},box)
+    new("UIGridLayout",{CellSize=UDim2.fromOffset(40,40),CellPadding=UDim2.fromOffset(10,10),SortOrder=Enum.SortOrder.LayoutOrder,HorizontalAlignment=Enum.HorizontalAlignment.Center},sg)
+    themeName=label(box,"Rojo",13,F.bold,0,{TextXAlignment=Enum.TextXAlignment.Center,LayoutOrder=2})
+    local function setTheme(h,name) local cur=hueNV.Value; local target=cur+((h-cur+180)%360-180); tween(hueNV,.6,{Value=target}); themeName.Text=name; for _,s in ipairs(swatches) do local on=s.h==h; s.st.Enabled=on; s.ck.Visible=on end end
+    for i,t in ipairs(THEMES) do
+        local b=new("TextButton",{Text="",AutoButtonColor=false,BackgroundColor3=white,BorderSizePixel=0,LayoutOrder=i},sg); corner(b,"full")
+        new("UIGradient",{Rotation=45,Color=seq2(hsl(t[2],1,.66),hsl(t[2]+40,1,.56))},b)
+        local ring=new("UIStroke",{Color=white,Thickness=3,ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Enabled=i==1},b)
+        local ck=label(b,"OK",12,F.black,0,{Size=UDim2.fromScale(1,1),AutomaticSize=Enum.AutomaticSize.None,TextXAlignment=Enum.TextXAlignment.Center,TextYAlignment=Enum.TextYAlignment.Center,Visible=i==1,ZIndex=3})
+        fx(b); table.insert(swatches,{h=t[2],st=ring,ck=ck})
+        b.Activated:Connect(function() play("click"); buzz(.01); setTheme(t[2],t[1]); toast("Tema: "..t[1]) end)
+    end
+    h4(p,"Efecto cristal"); local re=rows(p)
+    local _,vGlass=makeRow(re,"Transparencia","BackgroundTransparency del panel",170)
+    Slider(vGlass,30,90,5,60,function(v) return string.format("%.2f",v/100) end,function(v) setGlass(v/100) end,function() play("click") end)
+    switchRow(re,"Borde animado","El degradado gira lentamente",true,function(v) S.spin=v end)
+    h4(p,"Efectos"); local rf=rows(p)
+    switchRow(rf,"Lluvia de particulas","Gotas finas sobre el cristal",true,function(v) S.rain=v end)
+    switchRow(rf,"Brillo al tocar","La luz sigue tu dedo o cursor",true,function(v) S.sheen=v; if not v then setGlow(false) end end)
+    switchRow(rf,"Animaciones","Apagalas para ahorrar bateria",true,function(v) S.anim=v end)
+end
+-- PAGINA ARTE (braille decodificado, scroll XY + copiar/guardar)
+do local p=newPage("arte")
+    local c=card(p,"c")
+    label(c,"Arte ASCII (braille)",14,F.bold,0,{LayoutOrder=1})
+    label(c,"Guardado en base64 para mantener el source ASCII; se decodifica al vuelo. Scroll horizontal y vertical.",11,F.reg,.28,{LayoutOrder=2})
+    local box=new("Frame",{BackgroundColor3=Color3.fromRGB(8,8,12),BorderSizePixel=0,Size=UDim2.new(1,0,0,230),LayoutOrder=3},c); corner(box,8)
+    local sc=new("ScrollingFrame",{Position=UDim2.fromOffset(4,4),Size=UDim2.new(1,-8,1,-8),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=4,ScrollBarImageColor3=white,ScrollBarImageTransparency=.5,AutomaticCanvasSize=Enum.AutomaticSize.XY,CanvasSize=UDim2.new(),ScrollingDirection=Enum.ScrollingDirection.XY},box)
+    new("TextLabel",{BackgroundTransparency=1,Text=ART,TextColor3=Color3.fromRGB(200,210,255),Font=Enum.Font.Code,TextSize=9,TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,TextWrapped=false,Size=UDim2.new(),AutomaticSize=Enum.AutomaticSize.XY,LineHeight=1},sc)
+    local row=new("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,32),LayoutOrder=4},c); list(row,{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,6)})
+    local cb=Button(row,"COPIAR",{prim=true,size=UDim2.fromOffset(96,30)},function() if setclipboard then setclipboard(ART); toast("Arte copiado") else toast("setclipboard no disponible") end end); cb.LayoutOrder=1
+    local sb=Button(row,"GUARDAR",{size=UDim2.fromOffset(96,30)},function() if writefile then writefile("IslandArt.txt",ART); toast("Guardado IslandArt.txt") else toast("writefile no disponible") end end); sb.LayoutOrder=2
+end
+local platL
+do local p=newPage("info")
+    local c=card(p,"c")
+    label(c,"MenuUI - Delta",14,F.bold,0,{LayoutOrder=1})
+    label(c,"Port ASCII para executor con arte braille integrado. Reales: tema, cristal, lluvia, brillo, sliders, switches, FPS, ping, blur y vibracion con control.",11,F.reg,.28,{LayoutOrder=2})
+    h4(p,"Detalles"); local r=rows(p)
+    local _,v1=makeRow(r,"Version",nil,60); label(v1,"0.4-delta",13,F.bold,0,{Size=UDim2.fromScale(1,1),AutomaticSize=Enum.AutomaticSize.None,TextXAlignment=Enum.TextXAlignment.Right,TextYAlignment=Enum.TextYAlignment.Center})
+    local _,v2=makeRow(r,"Dispositivo",nil,100); platL=label(v2,"PC",13,F.bold,0,{Size=UDim2.fromScale(1,1),AutomaticSize=Enum.AutomaticSize.None,TextXAlignment=Enum.TextXAlignment.Right,TextYAlignment=Enum.TextYAlignment.Center})
+end
+
+-- tabs
+local TAB_DEFS={{"home","Inicio","home"},{"set","Ajustes","set"},{"theme","Tema","drop"},{"arte","Arte","art"},{"info","Info","info"}}
+local tabs,selectTab={},nil
+for i,def in ipairs(TAB_DEFS) do
+    local b=new("TextButton",{Name=def[1],Text="",AutoButtonColor=false,BackgroundColor3=white,BackgroundTransparency=1,BorderSizePixel=0,Size=UDim2.new(1,0,0,40),LayoutOrder=i},nav); corner(b,8)
+    local g=new("UIGradient",{Rotation=45},b); themed(function() local p1,p2=P(); g.Color=seq2(p1,p2) end)
+    local ringS=stroke(b,"a",1.2); ringS.Enabled=false
+    local row=new("Frame",{BackgroundTransparency=1,Size=UDim2.fromScale(0,1),AutomaticSize=Enum.AutomaticSize.X},b); pad(row,12,0)
+    list(row,{FillDirection=Enum.FillDirection.Horizontal,VerticalAlignment=Enum.VerticalAlignment.Center,Padding=UDim.new(0,8)})
+    icon(row,def[3],18).LayoutOrder=1
+    local lbl=inline(row,def[2],14,F.bold,.28,2)
+    tabs[def[1]]={btn=b,lbl=lbl,st=ringS,on=false}
+    b.MouseEnter:Connect(function() play("hov"); if not tabs[def[1]].on then tween(b,.15,{BackgroundTransparency=.9}) end end)
+    b.MouseLeave:Connect(function() if not tabs[def[1]].on then tween(b,.15,{BackgroundTransparency=1}) end end)
+    b.Activated:Connect(function() play("click",.6); buzz(.01); selectTab(def[1]) end)
+end
+selectTab=function(id,keep)
+    currentTab=id
+    for tid,t in pairs(tabs) do local on=tid==id; t.on=on; tween(t.btn,.2,{BackgroundTransparency=on and 0 or 1}); tween(t.lbl,.2,{TextTransparency=on and 0 or .28}); t.lbl.Visible=(mode~="phone") or on; t.st.Enabled=on end
+    for pid,pg2 in pairs(pages) do
+        if pid==id then local wasHidden=not pg2.Visible; pg2.Visible=true; if not keep or wasHidden then pg2.GroupTransparency=1; tween(pg2,.25,{GroupTransparency=0}); body.CanvasPosition=Vector2.new(0,0) end
+        else pg2.Visible=false end
+    end
+end
+local function cycleTab(d) local idx=1; for i,def in ipairs(TAB_DEFS) do if def[1]==currentTab then idx=i end end; idx=(idx-1+d)%#TAB_DEFS+1; play("click",.6); selectTab(TAB_DEFS[idx][1]) end
+
+-- layout
+local LAYOUT={phone={w=.94,h=.92},tablet={w=.88,h=.86},pc={w=.72,h=.82},console={w=.74,h=.80}}
+local function detectDevice() local vp=gui.AbsoluteSize; if UIS.GamepadEnabled and not UIS.TouchEnabled and not UIS.KeyboardEnabled then return "console" end; if UIS.TouchEnabled and not UIS.KeyboardEnabled then return (math.min(vp.X,vp.Y)<600) and "phone" or "tablet" end; return "pc" end
+local function applyLayout()
+    rescale(); mode=detectDevice(); local cfg=LAYOUT[mode]; local portrait=gui.AbsoluteSize.Y>gui.AbsoluteSize.X
+    panel.Size=UDim2.fromScale(cfg.w,(mode=="phone" and portrait) and .7 or cfg.h)
+    local phone=mode=="phone"; local footH=phone and 0 or 26; foot.Visible=not phone; title.Visible=not phone
+    if phone then
+        nav.Position=UDim2.fromOffset(0,52); nav.Size=UDim2.new(1,0,0,48)
+        navList.FillDirection=Enum.FillDirection.Horizontal; navList.HorizontalAlignment=Enum.HorizontalAlignment.Center; navList.VerticalAlignment=Enum.VerticalAlignment.Center
+        body.Position=UDim2.fromOffset(0,100); body.Size=UDim2.new(1,0,1,-100)
+    else
+        nav.Position=UDim2.fromOffset(0,52); nav.Size=UDim2.new(0,150,1,-52-footH)
+        navList.FillDirection=Enum.FillDirection.Vertical; navList.HorizontalAlignment=Enum.HorizontalAlignment.Left; navList.VerticalAlignment=Enum.VerticalAlignment.Top
+        body.Position=UDim2.fromOffset(150,52); body.Size=UDim2.new(1,-150,1,-52-footH)
+    end
+    for _,t in pairs(tabs) do if phone then t.btn.Size=UDim2.fromOffset(0,36); t.btn.AutomaticSize=Enum.AutomaticSize.X else t.btn.AutomaticSize=Enum.AutomaticSize.None; t.btn.Size=UDim2.new(1,0,0,40) end end
+    if platL then platL.Text=DEVICE_NAMES[mode] end
+    selectTab(currentTab,true)
+end
+
+-- abrir / cerrar
+local menuBtn=new("TextButton",{Name="MenuButton",Text="",AutoButtonColor=false,Position=UDim2.fromOffset(14,14),Size=UDim2.fromOffset(54,54),BackgroundColor3=white,BorderSizePixel=0,Visible=false,ZIndex=5},root); corner(menuBtn,10)
+local mbG=new("UIGradient",{Rotation=45},menuBtn); themed(function() local p1,p2=P(); mbG.Color=seq2(p1,p2) end); icon(menuBtn,"menu",24,center); fx(menuBtn)
+local blur; if CONFIG.UseWorldBlur then blur=Lighting:FindFirstChild("MenuUIBlur") or new("BlurEffect",{Name="MenuUIBlur",Size=0},Lighting) end
+local function countUp() for _,c in ipairs(counters) do if S.anim then local nv=new("NumberValue"); nv.Changed:Connect(function(v) c.label.Text=commas(v) end); TweenService:Create(nv,TweenInfo.new(.9,Enum.EasingStyle.Quint,Enum.EasingDirection.Out),{Value=Data[c.key]}):Play() else c.label.Text=commas(Data[c.key]) end end; for _,b in ipairs(bars) do b.f.Size=UDim2.fromScale(0,1); tween(b.f,.9,{Size=UDim2.fromScale(b.frac,1)}) end end
+local function open() if isOpen then return end; isOpen=true; menuBtn.Visible=false; panel.Visible=true; panel.Position=UDim2.new(.5,0,.5,24); tween(panel,.35,{Position=UDim2.fromScale(.5,.5)},Enum.EasingStyle.Back); tween(content,.25,{GroupTransparency=0},Enum.EasingStyle.Quad); tween(panelStroke,.25,{Transparency=0},Enum.EasingStyle.Quad); if blur then tween(blur,.35,{Size=14}) end; countUp(); selectTab(currentTab); tween(logoScale,.11,{Scale=1.2},Enum.EasingStyle.Back); task.delay(.11,function() tween(logoScale,.11,{Scale=1}) end); play("open") end
+local function close() if not isOpen then return end; isOpen=false; setGlow(false); tween(panel,.2,{Position=UDim2.new(.5,0,.5,24)}); tween(content,.2,{GroupTransparency=1},Enum.EasingStyle.Quad); tween(panelStroke,.2,{Transparency=1},Enum.EasingStyle.Quad); if blur then tween(blur,.25,{Size=0}) end; task.delay(.22,function() if not isOpen then panel.Visible=false; menuBtn.Visible=true end end); play("close") end
+closeBtn.Activated:Connect(close)
+menuBtn.Activated:Connect(function() play("click"); open() end)
+soundBtn.Activated:Connect(function() local v=not S.sfx; S.sfx=v; if sfxSw then sfxSw.set(v) end; soundIcon.Text=v and "V" or "M"; toast("Sonidos: "..(v and "ON" or "OFF")) end)
+
+-- entrada / bucles
+fpsLabel=new("TextLabel",{AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-14,0,14),AutomaticSize=Enum.AutomaticSize.XY,Size=UDim2.new(),BackgroundColor3=black,BackgroundTransparency=.5,TextColor3=white,Font=F.bold,TextSize=13,Text="-- FPS",Visible=false,ZIndex=15},root); pad(fpsLabel,8,4); corner(fpsLabel,6)
+UIS.InputBegan:Connect(function(i,gp)
+    if i.KeyCode==Enum.KeyCode.ButtonB then if isOpen then close() end return end
+    if isOpen and i.KeyCode==Enum.KeyCode.ButtonR1 then cycleTab(1) return end
+    if isOpen and i.KeyCode==Enum.KeyCode.ButtonL1 then cycleTab(-1) return end
+    if gp then return end
+    if i.KeyCode==CONFIG.ToggleKey then if isOpen then close() else open() end end
+end)
+local function inside(p) local a,s=content.AbsolutePosition,content.AbsoluteSize; return p.X>=a.X and p.X<=a.X+s.X and p.Y>=a.Y and p.Y<=a.Y+s.Y end
+UIS.InputChanged:Connect(function(i)
+    if not isOpen or not S.sheen then return end
+    if i.UserInputType~=Enum.UserInputType.MouseMovement and i.UserInputType~=Enum.UserInputType.Touch then return end
+    local p=Vector2.new(i.Position.X,i.Position.Y)
+    if inside(p) then local a,s=content.AbsolutePosition,content.AbsoluteSize; local pos=UDim2.fromScale((p.X-a.X)/s.X,(p.Y-a.Y)/s.Y); for _,r in ipairs(glowRings) do r.f.Position=pos end; setGlow(true) else setGlow(false) end
+end)
+UIS.InputEnded:Connect(function(i) if i.UserInputType==Enum.UserInputType.Touch then setGlow(false) end end)
+local fpsAcc,fpsN=0,0
+local renderConn=RunService.RenderStepped:Connect(function(dt)
+    if isOpen and S.spin and S.anim then local a=(os.clock()*40)%360; for _,g in ipairs(spinners) do g.Rotation=a end end
+    local showRain=isOpen and S.rain and S.anim; rainBox.Visible=showRain
+    if showRain then local H=content.AbsoluteSize.Y/uiScale.Scale; for _,d in ipairs(drops) do d.y=d.y+d.v*dt; if d.y>H+d.l then d.y=-d.l; d.x=math.random() end; d.f.Position=UDim2.new(d.x,0,0,d.y) end end
+    if fpsLabel.Visible then fpsAcc=fpsAcc+dt; fpsN=fpsN+1; if fpsAcc>=.5 then fpsLabel.Text=math.floor(fpsN/fpsAcc+.5).." FPS"; fpsAcc,fpsN=0,0 end end
+end)
+local pingAlive=true
+task.spawn(function() while pingAlive do local ok,v=pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end); pingL.Text=ok and (math.floor(v+.5).." ms") or "-- ms"; task.wait(2) end end)
+gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(applyLayout)
+applyLayout()
+task.defer(open)
+
+genv.__MenuUI_Destroy=function()
+    pingAlive=false
+    if renderConn then renderConn:Disconnect() end
+    if gui then pcall(function() gui:Destroy() end) end
+    if blur then pcall(function() blur:Destroy() end) end
+    if soundFolder then pcall(function() soundFolder:Destroy() end) end
+    genv.__MenuUI_Destroy=nil
+end
