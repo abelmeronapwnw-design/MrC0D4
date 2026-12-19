@@ -1,4 +1,4 @@
-local GEN_KEY, CONN_KEY, THEME_KEY = "__FALLTP_GEN", "__FALLTP_CONNS", "__FALLTP_THEME"
+ local GEN_KEY, CONN_KEY, THEME_KEY = "__FALLTP_GEN", "__FALLTP_CONNS", "__FALLTP_THEME"
 
 if type(_G[CONN_KEY]) == "table" then
     for i = 1, #_G[CONN_KEY] do
@@ -2550,7 +2550,7 @@ if cam then
 end
 
 -- ===== BUCLE PRINCIPAL (ANIMACIONES GLASS + UI) =====
-local accUI, accDist = 0, 0
+THEME.accUI, THEME.accDist = 0, 0
 bind(RunService.Heartbeat, function(dt)
     if not alive() then return end
 
@@ -2612,9 +2612,9 @@ bind(RunService.Heartbeat, function(dt)
         end
     end
 
-    accUI += dt
-    if accUI >= 0.08 then
-        accUI = 0
+    THEME.accUI += dt
+    if THEME.accUI >= 0.08 then
+        THEME.accUI = 0
         if root.Visible then
             local el = running and (os.clock() - runT0) or 0
             timeLbl.Text = string.format("%.1fs", el)
@@ -2647,9 +2647,9 @@ bind(RunService.Heartbeat, function(dt)
         end
     end
 
-    accDist += dt
-    if accDist >= 0.5 then
-        accDist = 0
+    THEME.accDist += dt
+    if THEME.accDist >= 0.5 then
+        THEME.accDist = 0
         if root.Visible and currentTab == "l" then
             local _, _, hrp = getChar()
             for _, r in ipairs(placeRows) do
